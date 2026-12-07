@@ -1,6 +1,7 @@
 const cachePrefix = 'nikhil-kundli-' + self.registration.scope + '-';
-const cacheName = cachePrefix + 'b1d3f312e7bf645c';
+const cacheName = cachePrefix + '801a4fe5646452f2';
 const shell = new URL('index.html', self.registration.scope).href;
+const runtime = new URL('swiss-08fb05f6c708.js', self.registration.scope).href;
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -19,6 +20,17 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
+  if (event.request.method === 'GET' && event.request.url === runtime) {
+    event.respondWith((async () => {
+      const cache = await caches.open(cacheName);
+      const saved = await cache.match(runtime);
+      if (saved) return saved;
+      const response = await fetch(event.request);
+      if (response.ok) await cache.put(runtime,response.clone()).catch(() => {});
+      return response;
+    })());
+    return;
+  }
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || event.request.mode !== 'navigate' ||
       (url.origin + url.pathname !== self.registration.scope && url.origin + url.pathname !== shell)) return;
