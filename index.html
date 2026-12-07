@@ -136,6 +136,9 @@ input,select{border-radius:8px;padding:10px}
 body{background:#fff2f7}
 .mast{border-color:#ead0df}
 .mast a{color:#8e2258}
+#kundliWideView{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:#8e2258;font:inherit;cursor:pointer}
+.kundli-wide-view .wrap{max-width:none;padding-inline:clamp(8px,2vw,28px)}
+@media(max-width:600px){.kundli-wide-view .panel{padding-inline:10px}}
 .mast{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .kundli-app-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .kundli-app-actions button:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;border:0;border-radius:6px;background:transparent;color:#8e2258;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
@@ -253,6 +256,7 @@ body{background:#fff2f7}
 <header class="mast noprint">
   <a href="#home">कुंडली गणना</a>
   <a href="https://www.nikhiljyoti.in/" target="_top">← निखिल ज्योति वेबसाइट</a>
+  <button type="button" id="kundliWideView" aria-pressed="false">विस्तृत दृश्य</button>
 </header>
 <nav id="kundliNavigation" class="kundli-navigation noprint" aria-label="कुंडली ऐप के विकल्प" hidden>
   <a href="#home">← मुख्य पेज</a>
@@ -2913,6 +2917,12 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     $('goToMatch').hidden = page !== 'birth';
     window.scrollTo(0,0);
   }
+  const wideViewButton = document.getElementById('kundliWideView');
+  wideViewButton.addEventListener('click', () => {
+    const expanded = document.body.classList.toggle('kundli-wide-view');
+    wideViewButton.setAttribute('aria-pressed', String(expanded));
+    wideViewButton.textContent = expanded ? 'सामान्य दृश्य' : 'विस्तृत दृश्य';
+  });
   const SAVED_CHARTS_KEY = 'kundli.savedCharts.v1';
   let saveCandidate = null;
 
