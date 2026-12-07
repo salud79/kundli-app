@@ -2919,8 +2919,17 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   const fullscreenButton = $('kundliFullscreen');
   const fullscreenStatus = $('kundliFullscreenStatus');
   const fullscreenTarget = document.documentElement;
-  fullscreenButton.hidden = typeof fullscreenTarget.requestFullscreen !== 'function' && !window.frameElement && window.parent === window;
+  const touchScreen = matchMedia('(pointer: coarse)');
+  const installedScreen = matchMedia('(display-mode: standalone)');
+  const canUseFullscreen = () => !touchScreen.matches && !installedScreen.matches &&
+    navigator.standalone !== true && document.fullscreenEnabled &&
+    typeof fullscreenTarget.requestFullscreen === 'function';
+  const updateFullscreenButton = () => { fullscreenButton.hidden = !canUseFullscreen(); };
+  updateFullscreenButton();
+  touchScreen.addEventListener('change', updateFullscreenButton);
+  installedScreen.addEventListener('change', updateFullscreenButton);
   fullscreenButton.addEventListener('click', async () => {
+    if (!canUseFullscreen() && document.fullscreenElement !== fullscreenTarget) return;
     fullscreenStatus.hidden = true;
     try {
       if (document.fullscreenElement === fullscreenTarget) await document.exitFullscreen();
