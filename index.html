@@ -137,8 +137,6 @@ body{background:#fff2f7}
 .mast{border-color:#ead0df}
 .mast a{color:#8e2258}
 .mast{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-#kundliFullscreen{min-height:44px;padding:6px 12px;border:1px solid #ead0df;border-radius:8px;background:var(--paper);color:#8e2258;font:inherit;cursor:pointer}
-#kundliFullscreenStatus{flex-basis:100%;margin:0}
 .kundli-app-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .kundli-app-actions button:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;border:0;border-radius:6px;background:transparent;color:#8e2258;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
 .kundli-app-actions button:hover,.kundli-app-actions button:focus-visible{background:#fce1ee;text-decoration:underline}
@@ -254,8 +252,6 @@ body{background:#fff2f7}
 <div class="wrap">
 <header class="mast noprint">
   <a href="#home">कुंडली गणना</a>
-  <button type="button" id="kundliFullscreen" aria-pressed="false" hidden>⛶ पूरी स्क्रीन में देखें</button>
-  <p id="kundliFullscreenStatus" class="sub" role="status" hidden></p>
 </header>
 <nav id="kundliNavigation" class="kundli-navigation noprint" aria-label="कुंडली ऐप के विकल्प" hidden>
   <a href="#home">← मुख्य पेज</a>
@@ -2916,34 +2912,6 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     $('goToMatch').hidden = page !== 'birth';
     window.scrollTo(0,0);
   }
-  const fullscreenButton = $('kundliFullscreen');
-  const fullscreenStatus = $('kundliFullscreenStatus');
-  const fullscreenTarget = document.documentElement;
-  const touchScreen = matchMedia('(pointer: coarse)');
-  const installedScreen = matchMedia('(display-mode: standalone)');
-  const canUseFullscreen = () => !touchScreen.matches && !installedScreen.matches &&
-    navigator.standalone !== true && document.fullscreenEnabled &&
-    typeof fullscreenTarget.requestFullscreen === 'function';
-  const updateFullscreenButton = () => { fullscreenButton.hidden = !canUseFullscreen(); };
-  updateFullscreenButton();
-  touchScreen.addEventListener('change', updateFullscreenButton);
-  installedScreen.addEventListener('change', updateFullscreenButton);
-  fullscreenButton.addEventListener('click', async () => {
-    if (!canUseFullscreen() && document.fullscreenElement !== fullscreenTarget) return;
-    fullscreenStatus.hidden = true;
-    try {
-      if (document.fullscreenElement === fullscreenTarget) await document.exitFullscreen();
-      else await fullscreenTarget.requestFullscreen();
-    } catch (error) {
-      fullscreenStatus.textContent = 'इस पेज या ब्राउज़र में पूरी स्क्रीन की अनुमति नहीं है।';
-      fullscreenStatus.hidden = false;
-    }
-  });
-  document.addEventListener('fullscreenchange', () => {
-    const isFullscreen = document.fullscreenElement === fullscreenTarget;
-    fullscreenButton.setAttribute('aria-pressed', String(isFullscreen));
-    fullscreenButton.textContent = isFullscreen ? 'पूरी स्क्रीन से बाहर निकलें' : '⛶ पूरी स्क्रीन में देखें';
-  });
   const SAVED_CHARTS_KEY = 'kundli.savedCharts.v1';
   let saveCandidate = null;
 
