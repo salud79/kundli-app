@@ -1064,15 +1064,16 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       ['मूल सर्वाष्टक वर्ग कुंडली', av.rows],
       ...[
         ['त्रिकोण शोधन के बाद', shodhan.trikon],
-        ['एकाधिपत्य शोधन के बाद', shodhan.ekadhipatya]
-      ].map(([title, matrix]) => [title, av.rows.map(row => ({
+        ['एकाधिपत्य शोधन के बाद', shodhan.ekadhipatya],
+        ['राशि गुणक कुंडली', shodhan.rashi, 'गुणांक योग']
+      ].map(([title, matrix, totalLabel]) => [title, av.rows.map(row => ({
         ...row,
         sav: sumValues(matrix[row.signIndex])
-      }))])
+      })), totalLabel])
     ];
     out.push('<div class="birth-charts av-chart-grid">' +
-      charts.map(([title, rows]) => '<section><h4>' + title + '</h4>' +
-        avSvg(rows) + '<p class="chartTitle">रेखायोग ' +
+      charts.map(([title, rows, totalLabel = 'रेखायोग']) => '<section><h4>' + title + '</h4>' +
+        avSvg(rows) + '<p class="chartTitle">' + totalLabel + ' ' +
         sumValues(rows.map(row => row.sav)) + '</p></section>').join('') +
       '</div>');
     out.push('<section id="annualAvBox"></section>');
