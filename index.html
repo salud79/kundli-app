@@ -330,6 +330,18 @@ body{background:#fff2f7}
   <button class="tool" id="openSavedChart" type="button" disabled>कुंडली खोलें</button>
   <p class="note">कुंडलियाँ इसी ब्राउज़र में रहती हैं। ब्राउज़र का साइट डेटा मिटाने पर यह सूची भी हट जाएगी।</p>
   <p class="status" id="savedChartStatus" role="status"></p>
+  <div class="field">
+    <label for="memberChartSelect">मेरी कुंडलियाँ</label>
+    <select id="memberChartSelect" hidden disabled></select>
+  </div>
+  <button class="tool" id="memberChartLogin" type="button">Wix खाते से लॉगिन करें</button>
+  <button class="tool" id="memberChartSave" type="button" hidden>खाते में सुरक्षित करें</button>
+  <button class="tool" id="memberChartOpen" type="button" hidden disabled>कुंडली खोलें</button>
+  <button class="tool" id="memberChartRename" type="button" hidden disabled>नाम बदलें</button>
+  <button class="tool" id="memberChartRemove" type="button" hidden disabled>हटाएँ</button>
+  <button class="tool" id="memberChartLogout" type="button" hidden>लॉग आउट</button>
+  <p class="status" id="memberChartStatus" role="status"></p>
+
 </section>
 <nav id="analysisGrid" aria-label="विश्लेषण के अनुभाग" hidden></nav><div id="capture">
     <div id="chartBox" class="analysis-panel" hidden></div>
@@ -3041,6 +3053,177 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   });
   renderSavedCharts();
 
+
+
+  const memberClientId = '415fa14a-500b-4909-ad89-f014616a43bc';
+  const memberRedirectUri = 'https://kundli.nikhiljyoti.in/';
+  const memberSessionKey = 'kundli-wix-member';
+  const memberLoginKey = 'kundli-wix-login';
+  const memberCollection = 'PrivateKundliCharts';
+  const memberItems = '/wix-data/v2/items';
+  const memberSelect = $('memberChartSelect');
+  const memberMessage = $('memberChartStatus');
+  let memberToken;
+  let memberCharts = [];
+  let memberBusy = false;
+
+  async function wixMemberRequest(path, {method = 'POST', body, token} = {}) {
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = token;
+    const response = await fetch('https://www.wixapis.com' + path, {
+      method, headers, body: body ? JSON.stringify(body) : undefined,
+      cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Wix request failed: ' + response.status);
+    return response.status === 204 ? {} : response.json();
+  }
+
+  function renderMemberCharts() {
+    const selectedId = memberSelect.value;
+    const loggedIn = Boolean(memberToken);
+    memberSelect.replaceChildren(new Option(
+      memberCharts.length ? 'कुंडली चुनें' : 'खाते में अभी कोई कुंडली नहीं है', ''));
+    for (const {id, chart} of memberCharts) {
+      memberSelect.add(new Option((chart.name || 'बिना नाम') + ' · ' + chart.date, id));
+    }
+    memberSelect.value = memberCharts.some(entry => entry.id === selectedId) ? selectedId : '';
+    memberSelect.hidden = !loggedIn;
+    memberSelect.disabled = memberBusy || !memberCharts.length;
+    $('memberChartLogin').hidden = loggedIn;
+    $('memberChartLogin').disabled = memberBusy;
+    for (const id of ['memberChartSave','memberChartLogout','memberChartOpen','memberChartRename','memberChartRemove']) {
+      $(id).hidden = !loggedIn;
+      $(id).disabled = memberBusy || (['memberChartOpen','memberChartRename','memberChartRemove'].includes(id) && !memberSelect.value);
+    }
+  }
+
+  async function refreshMemberCharts() {
+    const entries = [];
+    const limit = 100;
+    for (let offset = 0; ; offset += limit) {
+      const result = await wixMemberRequest(memberItems + '/query', {
+        token: memberToken,
+        body: {dataCollectionId: memberCollection, consistentRead: true, query: {paging: {limit, offset}}}
+      });
+      for (const item of result.dataItems) {
+        try {
+          const chart = JSON.parse(item.data.chartJson);
+          if (chart?.city?.label && chart.date && chart.time) entries.push({id: item.id, chart});
+        } catch { /* Skip records with invalid chart data. */ }
+      }
+      if (result.dataItems.length < limit) break;
+    }
+    memberCharts = entries;
+  }
+
+  async function memberAction(action) {
+    if (memberBusy) return;
+    memberBusy = true;
+    renderMemberCharts();
+    memberMessage.textContent = '';
+    try {
+      await action();
+    } catch {
+      memberMessage.textContent = 'खाते की कार्रवाई पूरी नहीं हुई। ज़रूरत हो तो फिर लॉगिन करके प्रयास करें।';
+    } finally {
+      memberBusy = false;
+      renderMemberCharts();
+    }
+  }
+
+  function randomMemberKey() {
+    return [...crypto.getRandomValues(new Uint8Array(32))].map(value => value.toString(16).padStart(2,'0')).join('');
+  }
+
+  $('memberChartLogin').addEventListener('click', () => memberAction(async () => {
+    const verifier = randomMemberKey();
+    const state = randomMemberKey();
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = btoa(String.fromCharCode(...new Uint8Array(hash)))
+      .replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    const visitor = await wixMemberRequest('/oauth2/token', {body: {clientId: memberClientId, grantType: 'anonymous'}});
+    const session = await wixMemberRequest('/_api/redirects-api/v1/redirect-session', {
+      token: visitor.access_token,
+      body: {auth: {authRequest: {clientId: memberClientId, redirectUri: memberRedirectUri, codeChallenge: challenge,
+        codeChallengeMethod: 'S256', state, responseMode: 'fragment', responseType: 'code', scope: 'offline_access'}}}
+    });
+    sessionStorage.setItem(memberLoginKey, JSON.stringify({state, verifier}));
+    location.assign(session.redirectSession.fullUrl);
+  }));
+
+  $('memberChartSave').addEventListener('click', () => memberAction(async () => {
+    if (!saveCandidate) { memberMessage.textContent = 'पहले कुंडली बनाएँ।'; return; }
+    const chart = saveCandidate;
+    await wixMemberRequest(memberItems, {
+      token: memberToken,
+      body: {dataCollectionId: memberCollection, dataItem: {data: {title: chart.name || 'बिना नाम', chartJson: JSON.stringify(chart)}}}
+    });
+    memberMessage.textContent = 'कुंडली खाते में सुरक्षित हो गई।';
+    await refreshMemberCharts();
+  }));
+
+  memberSelect.addEventListener('change', renderMemberCharts);
+  const selectedMemberChart = () => memberCharts.find(entry => entry.id === memberSelect.value);
+  $('memberChartOpen').addEventListener('click', () => {
+    const entry = selectedMemberChart();
+    if (entry && !$('go').disabled) openSavedChart(entry.chart);
+  });
+  $('memberChartRename').addEventListener('click', () => memberAction(async () => {
+    const entry = selectedMemberChart();
+    if (!entry) return;
+    const name = prompt('कुंडली का नया नाम', entry.chart.name)?.trim();
+    if (!name) return;
+    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id), {
+      method: 'PUT', token: memberToken,
+      body: {dataCollectionId: memberCollection, dataItem: {id: entry.id, data: {
+        title: name, chartJson: JSON.stringify({...entry.chart, name})
+      }}}
+    });
+    await refreshMemberCharts();
+    memberMessage.textContent = 'कुंडली का नाम बदल गया।';
+  }));
+  $('memberChartRemove').addEventListener('click', () => memberAction(async () => {
+    const entry = selectedMemberChart();
+    if (!entry || !confirm('इस कुंडली को अपने खाते से हटाएँ?')) return;
+    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id) + '?' + new URLSearchParams({dataCollectionId: memberCollection}), {
+      method: 'DELETE', token: memberToken
+    });
+    await refreshMemberCharts();
+    memberMessage.textContent = 'कुंडली खाते से हट गई।';
+  }));
+  $('memberChartLogout').addEventListener('click', () => memberAction(async () => {
+    const token = memberToken;
+    memberToken = undefined;
+    memberCharts = [];
+    sessionStorage.removeItem(memberSessionKey);
+    const session = await wixMemberRequest('/_api/redirects-api/v1/redirect-session', {
+      token, body: {logout: {clientId: memberClientId}, callbacks: {postFlowUrl: memberRedirectUri}}
+    });
+    location.assign(session.redirectSession.fullUrl);
+  }));
+
+  memberAction(async () => {
+    const callback = new URLSearchParams(location.hash.slice(1));
+    const code = callback.get('code');
+    if (code || callback.has('error')) {
+      history.replaceState(null, '', location.pathname + location.search + '#birth');
+      const pending = JSON.parse(sessionStorage.getItem(memberLoginKey) || 'null');
+      sessionStorage.removeItem(memberLoginKey);
+      if (!code || !pending || pending.state !== callback.get('state')) throw new Error('Invalid login callback');
+      const tokens = await wixMemberRequest('/oauth2/token', {
+        body: {clientId: memberClientId, grantType: 'authorization_code', redirectUri: memberRedirectUri, code, codeVerifier: pending.verifier}
+      });
+      sessionStorage.setItem(memberSessionKey, JSON.stringify({
+        token: tokens.access_token, expires: Date.now() + Number(tokens.expires_in) * 1000
+      }));
+    }
+    const session = JSON.parse(sessionStorage.getItem(memberSessionKey) || 'null');
+    if (session?.token && session.expires > Date.now()) {
+      memberToken = session.token;
+      await refreshMemberCharts();
+    }
+  });
 
   window.addEventListener('hashchange', route);
   route();
