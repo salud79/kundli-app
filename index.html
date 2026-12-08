@@ -179,6 +179,8 @@ body{background:#fff2f7}
 #analysisGrid .tile[aria-pressed="true"]{background:#ffe3ef;border-color:#b84077;box-shadow:0 0 0 2px #f8c9dc}
 #analysisGrid .tile:focus-visible{outline:2px solid #98295f;outline-offset:3px}
 .birth-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:18px 0 10px}
+.av-chart-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.av-chart-grid h4{text-align:center;margin:0 0 8px;color:var(--rust)}
 .birth-charts section{min-width:0;padding:clamp(6px,1vw,12px);border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .birth-charts h3{text-align:center;margin:0 0 8px;color:var(--rust)}
 .birth-charts svg{display:block;width:100%;height:auto}
@@ -1057,7 +1059,22 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     out.push('<h3>अष्टक वर्ग — सर्वाष्टक कुण्डली (भाग्य कुण्डली)</h3>');
     out.push('<p class="sub">सर्वाष्टकवर्ग में सात ग्रह और लग्न शामिल हैं। लग्न के 49 बिंदुओं सहित कुल 386 बिंदु हैं।</p>');
     out.push(ashtakOutcomeHtml(d,av));
-    out.push(avSvg(av.rows));
+    const shodhan = shodhanCompute(d, av);
+    const charts = [
+      ['मूल सर्वाष्टक वर्ग कुंडली', av.rows],
+      ...[
+        ['त्रिकोण शोधन के बाद', shodhan.trikon],
+        ['एकाधिपत्य शोधन के बाद', shodhan.ekadhipatya]
+      ].map(([title, matrix]) => [title, av.rows.map(row => ({
+        ...row,
+        sav: sumValues(matrix[row.signIndex])
+      }))])
+    ];
+    out.push('<div class="birth-charts av-chart-grid">' +
+      charts.map(([title, rows]) => '<section><h4>' + title + '</h4>' +
+        avSvg(rows) + '<p class="chartTitle">रेखायोग ' +
+        sumValues(rows.map(row => row.sav)) + '</p></section>').join('') +
+      '</div>');
     out.push('<section id="annualAvBox"></section>');
     out.push('<table><thead><tr><th>राशि</th>');
     for (var i = 0; i < AV_ORDER.length; i++) out.push('<th title="' + AV_LONG[AV_ORDER[i]] + '">' + AV_SHORT[AV_ORDER[i]] + '</th>');
