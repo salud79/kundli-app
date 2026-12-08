@@ -338,9 +338,7 @@ body{background:#fff2f7}
   <button class="tool" id="memberChartOpen" type="button" hidden disabled>कुंडली खोलें</button>
   <button class="tool" id="memberChartRename" type="button" hidden disabled>नाम बदलें</button>
   <button class="tool" id="memberChartRemove" type="button" hidden disabled>हटाएँ</button>
-  <button class="tool" id="memberPremiumPdf" type="button" hidden>विस्तृत कुंडली PDF</button>
   <button class="tool" id="memberChartLogout" type="button" hidden>लॉग आउट</button>
-  <p class="note" id="memberChartLimit" hidden></p>
   <p class="status" id="memberChartStatus" role="status"></p>
 
 </section>
@@ -1393,9 +1391,9 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     });
   }
 
-  function makePdf(extraSections = []) {
+  function makePdf() {
     if (!LAST || $('pdfBtn').disabled) return;
-    const html = kundliPrintDocument(LAST,[...printableKundliSections(), ...extraSections]);
+    const html = kundliPrintDocument(LAST,printableKundliSections());
     const frame = document.createElement('iframe');
     frame.title = 'कुंडली PDF पूर्वावलोकन';
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0';
@@ -1706,7 +1704,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if (e.target && e.target.id === 'vYear') renderVarsh(Number(e.target.value));
   });
 
-  $('pdfBtn').addEventListener('click', () => makePdf());
+  $('pdfBtn').addEventListener('click', makePdf);
 
 
   const CITY_ZONES = {
@@ -3060,9 +3058,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   const memberRedirectUri = 'https://kundli.nikhiljyoti.in/';
   const memberSessionKey = 'kundli-wix-member';
   const memberLoginKey = 'kundli-wix-login';
-  const memberBackend = 'https://www.nikhiljyoti.in/_functions/kundliMember';
-  let memberPaid = false;
-  let memberLimit = 10;
+  const memberCollection = 'PrivateKundliCharts';
+  const memberItems = '/wix-data/v2/items';
   const memberSelect = $('memberChartSelect');
   const memberMessage = $('memberChartStatus');
   let memberToken;
@@ -3094,44 +3091,27 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     memberSelect.disabled = memberBusy || !memberCharts.length;
     $('memberChartLogin').hidden = loggedIn;
     $('memberChartLogin').disabled = memberBusy;
-    $('memberChartLimit').hidden = !loggedIn;
-    $('memberChartLimit').textContent = memberPaid ? 'सशुल्क सदस्यता · असीमित कुंडलियाँ' :
-      'निःशुल्क संग्रह · ' + memberCharts.length + ' / ' + memberLimit + ' कुंडलियाँ';
-    $('memberPremiumPdf').hidden = !loggedIn || !memberPaid;
-    $('memberPremiumPdf').disabled = memberBusy;
     for (const id of ['memberChartSave','memberChartLogout','memberChartOpen','memberChartRename','memberChartRemove']) {
       $(id).hidden = !loggedIn;
       $(id).disabled = memberBusy || (['memberChartOpen','memberChartRename','memberChartRemove'].includes(id) && !memberSelect.value);
     }
   }
 
-  async function memberLibrary(action, fields = {}) {
-    const result = await fetch(memberBackend, {
-      method: 'POST', cache: 'no-store',
-      headers: {'Content-Type': 'application/json', Authorization: memberToken},
-      body: JSON.stringify({action, ...fields})
-    });
-    const payload = await result.json();
-    if (!result.ok) throw new Error(payload.error || 'try_again');
-    return payload;
-  }
-
   async function refreshMemberCharts() {
     const entries = [];
-    let offset = 0;
-    while (offset !== null) {
-      const result = await memberLibrary('list', {offset});
-      if (offset === 0) {
-        memberPaid = result.paid === true;
-        memberLimit = result.limit;
-      }
-      for (const item of result.entries) {
+    const limit = 100;
+    for (let offset = 0; ; offset += limit) {
+      const result = await wixMemberRequest(memberItems + '/query', {
+        token: memberToken,
+        body: {dataCollectionId: memberCollection, consistentRead: true, query: {paging: {limit, offset}}}
+      });
+      for (const item of result.dataItems) {
         try {
-          const chart = JSON.parse(item.chartJson);
+          const chart = JSON.parse(item.data.chartJson);
           if (chart?.city?.label && chart.date && chart.time) entries.push({id: item.id, chart});
         } catch { /* Skip records with invalid chart data. */ }
       }
-      offset = result.nextOffset;
+      if (result.dataItems.length < limit) break;
     }
     memberCharts = entries;
   }
@@ -3143,10 +3123,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     memberMessage.textContent = '';
     try {
       await action();
-    } catch (error) {
-      memberMessage.textContent = error.message === 'chart_limit'
-        ? 'निःशुल्क खाते में अधिकतम 10 कुंडलियाँ सुरक्षित कर सकते हैं।'
-        : 'खाते की कार्रवाई पूरी नहीं हुई। ज़रूरत हो तो फिर लॉगिन करके प्रयास करें।';
+    } catch {
+      memberMessage.textContent = 'खाते की कार्रवाई पूरी नहीं हुई। ज़रूरत हो तो फिर लॉगिन करके प्रयास करें।';
     } finally {
       memberBusy = false;
       renderMemberCharts();
@@ -3175,7 +3153,11 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
   $('memberChartSave').addEventListener('click', () => memberAction(async () => {
     if (!saveCandidate) { memberMessage.textContent = 'पहले कुंडली बनाएँ।'; return; }
-    await memberLibrary('save', {chart: saveCandidate});
+    const chart = saveCandidate;
+    await wixMemberRequest(memberItems, {
+      token: memberToken,
+      body: {dataCollectionId: memberCollection, dataItem: {data: {title: chart.name || 'बिना नाम', chartJson: JSON.stringify(chart)}}}
+    });
     memberMessage.textContent = 'कुंडली खाते में सुरक्षित हो गई।';
     await refreshMemberCharts();
   }));
@@ -3191,34 +3173,23 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if (!entry) return;
     const name = prompt('कुंडली का नया नाम', entry.chart.name)?.trim();
     if (!name) return;
-    await memberLibrary('rename', {id: entry.id, name});
+    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id), {
+      method: 'PUT', token: memberToken,
+      body: {dataCollectionId: memberCollection, dataItem: {id: entry.id, data: {
+        title: name, chartJson: JSON.stringify({...entry.chart, name})
+      }}}
+    });
     await refreshMemberCharts();
     memberMessage.textContent = 'कुंडली का नाम बदल गया।';
   }));
   $('memberChartRemove').addEventListener('click', () => memberAction(async () => {
     const entry = selectedMemberChart();
     if (!entry || !confirm('इस कुंडली को अपने खाते से हटाएँ?')) return;
-    await memberLibrary('remove', {id: entry.id});
+    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id) + '?' + new URLSearchParams({dataCollectionId: memberCollection}), {
+      method: 'DELETE', token: memberToken
+    });
     await refreshMemberCharts();
     memberMessage.textContent = 'कुंडली खाते से हट गई।';
-  }));
-  $('memberPremiumPdf').addEventListener('click', () => memberAction(async () => {
-    if (!LAST) { memberMessage.textContent = 'पहले कुंडली बनाएँ।'; return; }
-    const access = await memberLibrary('list');
-    memberPaid = access.paid === true;
-    memberLimit = access.limit;
-    if (!memberPaid) { memberMessage.textContent = 'इस रिपोर्ट के लिए सक्रिय सशुल्क सदस्यता चाहिए।'; return; }
-    const dashaRows = LAST.dasha.periods.flatMap(period => dashaChildren(period)
-      .filter(child => child.end > LAST.birthJd && child.start < LAST.dasha.cutoff)
-      .map(child => [
-        DASHA_LORDS[period.lord], DASHA_LORDS[child.lord],
-        jdStamp(Math.max(child.start, LAST.birthJd)), jdStamp(Math.min(child.end, LAST.dasha.cutoff))
-      ]));
-    makePdf([
-      '<h3>विंशोत्तरी महादशा और अंतर्दशा</h3>' +
-        workbookTable(['महादशा','अंतर्दशा','आरंभ (UTC)','समाप्ति (UTC)'], dashaRows),
-      shodhanHtml(LAST).replaceAll('<details>', '<details open>')
-    ]);
   }));
   $('memberChartLogout').addEventListener('click', () => memberAction(async () => {
     const token = memberToken;
