@@ -1076,9 +1076,11 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         avSvg(rows) + '<p class="chartTitle">' + totalLabel + ' ' +
         sumValues(rows.map(row => row.sav)) + '</p></section>').join('') +
       '</div>');
+    const grahaStrength = AV_PLANETS.map(([key, name]) =>
+      [name, shodhan.pinda[AV_ORDER.indexOf(key)][1]]);
+    grahaStrength.sort((first, second) => second[1] - first[1]);
     out.push('<section><h4>ग्रह गुणक के अनुसार ग्रह बल</h4>' +
-      workbookTable(['ग्रह', 'ग्रह पिण्ड'], AV_PLANETS.map(([key, name]) =>
-        [name, shodhan.pinda[AV_ORDER.indexOf(key)][1]])) + '</section>');
+      workbookTable(['ग्रह', 'ग्रह पिण्ड'], grahaStrength) + '</section>');
     out.push('<section id="annualAvBox"></section>');
     out.push('<table><thead><tr><th>राशि</th>');
     for (var i = 0; i < AV_ORDER.length; i++) out.push('<th title="' + AV_LONG[AV_ORDER[i]] + '">' + AV_SHORT[AV_ORDER[i]] + '</th>');
