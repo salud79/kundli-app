@@ -1040,7 +1040,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       .map(([name]) => name).join(' / ');
     const periodTable = rows => workbookTable(['राशि क्रम','रेखाएँ','जीवन का वर्ष','गोचर नक्षत्र'],
       rows.map(([route,points,year,remainder]) => [route,points,year || '—',
-        remainder ? NAKSHATRAS[remainder-1] : '— (शेष 0)']));
+        NAKSHATRAS[(remainder || 27) - 1]]));
     return '<h3>अष्टकवर्ग फल-निर्णय</h3>'+
       '<h4>तुलनात्मक रूप से अनुकूल जीवनावस्था और भाग्योदय की दिशा</h4><p>सर्वाधिक सुख की जीवनावस्था <strong>'+highest(result.phases)+
       '</strong> · भाग्योदय की दिशा <strong>'+highest(result.directions)+'</strong></p>'+
