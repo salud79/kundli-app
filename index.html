@@ -1936,7 +1936,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const planet = data.planets.find(p => p.name === g.hi);
       planetFactors[planet.signIndex] += GRAHA_FACTORS[i];
     });
-    const occupied = planetFactors.map((factor, sign) => factor > 0 || sign === data.lagna.signIndex);
+    const occupied = planetFactors.map(factor => factor > 0);
     const trikon = raw.map((row, sign) => row.map((value,col) => {
       const first = sign % 4;
       return value - Math.min(raw[first][col], raw[first+4][col], raw[first+8][col]);
