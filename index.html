@@ -3228,6 +3228,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
   // Receive the same birth form data from the Wix Kundli page.
   let lastHomeBirthId;
+  const homeTransferId = new URLSearchParams(location.search).get('homeTransfer');
   const allowedWixParents = new Set([
     'https://www.nikhiljyoti.in',
     'https://nikhiljyoti.in',
@@ -3235,10 +3236,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     'https://editor.wix.com'
   ]);
   window.addEventListener('message', event => {
-    if (window.parent === window || event.source !== window.parent || !allowedWixParents.has(event.origin)) return;
+    if (window.parent === window || event.source !== window.parent) return;
     const message = event.data;
+    const isTransfer = ['kundli:ready?', 'kundli:home-birth'].includes(message?.type);
+    if (homeTransferId && isTransfer) {
+      if (message.id !== homeTransferId) return;
+    } else if (!allowedWixParents.has(event.origin)) return;
+    const replyOrigin = event.origin === 'null' ? '*' : event.origin;
     if (message?.type === 'kundli:ready?') {
-      event.source.postMessage({type:'kundli:ready'}, event.origin);
+      event.source.postMessage({type:'kundli:ready', id:homeTransferId}, replyOrigin);
       return;
     }
     if (message?.type === 'kundli:route') {
@@ -3264,7 +3270,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       route();
       openSavedChart({...chart, override:''});
     }
-    event.source.postMessage({type:'kundli:home-birth-accepted', id:message.id}, event.origin);
+    event.source.postMessage({type:'kundli:home-birth-accepted', id:message.id}, replyOrigin);
   });
 
   route();
