@@ -3225,6 +3225,48 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   });
 
   window.addEventListener('hashchange', route);
+
+  // Receive the same birth form data from the Wix Kundli page.
+  let lastHomeBirthId;
+  const allowedWixParents = new Set([
+    'https://www.nikhiljyoti.in',
+    'https://nikhiljyoti.in',
+    'https://nikhiljyoti-nikhil-jyoti.editor.wix.com',
+    'https://editor.wix.com'
+  ]);
+  window.addEventListener('message', event => {
+    if (window.parent === window || event.source !== window.parent || !allowedWixParents.has(event.origin)) return;
+    const message = event.data;
+    if (message?.type === 'kundli:ready?') {
+      event.source.postMessage({type:'kundli:ready'}, event.origin);
+      return;
+    }
+    if (message?.type === 'kundli:route') {
+      if (['birth','match'].includes(message.page)) location.hash = message.page;
+      return;
+    }
+    if (message?.type !== 'kundli:home-birth' || typeof message.id !== 'string') return;
+    const chart = message.chart;
+    const city = chart?.city;
+    if (typeof chart?.name !== 'string' || !chart.name.trim() || chart.name.length > 150 ||
+        !['पुरुष','स्त्री','अन्य'].includes(chart.gender) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(chart.date || '') ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(chart.time || '') ||
+        typeof city?.label !== 'string' || !city.label.trim() || city.label.length > 300 ||
+        !Number.isFinite(city.lat) || Math.abs(city.lat) > 90 ||
+        !Number.isFinite(city.lng) || Math.abs(city.lng) > 180 ||
+        typeof city.tzName !== 'string' || city.tzName.length > 100) return;
+    try { new Intl.DateTimeFormat('hi', {timeZone:city.tzName}); }
+    catch (_) { return; }
+    if (lastHomeBirthId !== message.id) {
+      lastHomeBirthId = message.id;
+      history.replaceState(null, '', '#birth');
+      route();
+      openSavedChart({...chart, override:''});
+    }
+    event.source.postMessage({type:'kundli:home-birth-accepted', id:message.id}, event.origin);
+  });
+
   route();
 
 })();
