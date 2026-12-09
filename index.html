@@ -1589,8 +1589,9 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     return cityKey(field.value) === key && matches.length === 1 ? matches[0] : null;
   }
 
-  function run() {
+  function run({retryEngine = false} = {}) {
     var btn = $('go');
+    if (btn.disabled) return;
     btn.disabled = true;
     setStatus('गणना की जा रही है…', false);
     $('analysisGrid').hidden = true;
@@ -1621,7 +1622,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       return;
     }
 
-    startSwiss().then(resolveCity).then(function (city) {
+    const engine = retryEngine ? startSwiss().catch(() => startSwiss()) : startSwiss();
+    return engine.then(resolveCity).then(function (city) {
       if (!city) throw new Error('जन्म स्थान नहीं पहचाना गया — नाम लिखें और सूची से शहर चुनें।');
       chosen = city;
       $('place').value = city.label;
@@ -1667,6 +1669,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         ' · ' + city.label + ' · GMT' + (tz >= 0 ? '+' : '') + tz + ' (स्वतः)', false);
 
       $('hint').textContent = city.label + ' · GMT' + (tz >= 0 ? '+' : '') + tz + ' (स्वतः, जन्म तिथि से)';
+      $('chartBox').scrollIntoView({block:'start'});
     }).catch(function (err) {
       setStatus(err && err.message ? err.message : 'गणना में त्रुटि हुई।', true);
     }).then(function () {
@@ -2988,7 +2991,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     };
   }
 
-  function openSavedChart(chart) {
+  function openSavedChart(chart, options) {
     $('name').value = chart.name;
     $('gender').value = chart.gender;
     $('date').value = chart.date;
@@ -2998,7 +3001,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     $('place').value = chart.city.label;
     render([]);
     showTz();
-    run();
+    return run(options);
   }
 
   function renderSavedCharts() {
@@ -3268,7 +3271,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       lastHomeBirthId = message.id;
       history.replaceState(null, '', '#birth');
       route();
-      openSavedChart({...chart, override:''});
+      openSavedChart({...chart, override:''}, {retryEngine:true});
     }
     event.source.postMessage({type:'kundli:home-birth-accepted', id:message.id}, replyOrigin);
   });
