@@ -287,7 +287,7 @@ body{background:#fff2f7}
   <a href="#home">कुंडली गणना</a>
   <a href="https://www.nikhiljyoti.in/" target="_top" style="display:inline-flex;align-items:center;gap:.4em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6"/></svg>Home</a>
   <button type="button" id="kundliFullscreen" aria-pressed="false">⛶ Full screen</button>
-  <div class="kundli-app-actions" aria-label="कुंडली ऐप इंस्टॉल">
+  <div id="kundliInstallOptions" class="kundli-app-actions" aria-label="कुंडली ऐप इंस्टॉल" hidden>
     <button type="button" data-install-platform="android" hidden>↓ Android ऐप इंस्टॉल करें</button>
     <button type="button" data-install-platform="windows" hidden>↓ Windows ऐप इंस्टॉल करें</button>
   </div>
@@ -3427,6 +3427,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 <footer class="wrap ephemeris-credit">गणना <a href="https://github.com/aloistr/swisseph">Swiss Ephemeris</a> और <a href="https://github.com/ptprashanttripathi/sweph-wasm/tree/v2.6.9">sweph-wasm 2.6.9</a> से · लाहिरी, Moshier, TRUEPOS, मध्यम राहु · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a></footer>
 <script>
 (() => {
+  const installOptions = document.getElementById('kundliInstallOptions');
   const installButtons = document.querySelectorAll('[data-install-platform]');
   const share = document.getElementById('kundliShare');
   const status = document.getElementById('kundliAppStatus');
@@ -3436,6 +3437,16 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   const shareUrl = installUrl || (standalone ? new URL('./', location.href).href : 'https://www.nikhiljyoti.in/kundli');
   const displayMode = matchMedia('(display-mode: standalone)');
   let installPrompt;
+  const installedKey = 'nikhil-kundli-installed';
+  let installed = displayMode.matches || navigator.standalone === true;
+  try { installed ||= localStorage.getItem(installedKey) === 'true'; }
+  catch (_) {}
+  const markInstalled = () => {
+    installed = true;
+    try { localStorage.setItem(installedKey, 'true'); }
+    catch (_) {}
+  };
+  if (displayMode.matches || navigator.standalone === true) markInstalled();
 
   function message(text) {
     status.textContent = text;
@@ -3443,20 +3454,27 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   }
 
   function updateInstallButtons() {
-    for (const button of installButtons) {
-      button.hidden = !(standalone || installUrl) || displayMode.matches || navigator.standalone === true;
-    }
+    if (displayMode.matches || navigator.standalone === true) markInstalled();
+    installOptions.hidden = installed || !(standalone || installUrl);
+    for (const button of installButtons) button.hidden = installOptions.hidden;
   }
 
   updateInstallButtons();
   displayMode.addEventListener('change', updateInstallButtons);
+  window.addEventListener('storage', event => {
+    if (event.key === installedKey && event.newValue === 'true') {
+      installed = true;
+      updateInstallButtons();
+    }
+  });
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    for (const button of installButtons) button.hidden = true;
+    markInstalled();
+    updateInstallButtons();
     message('कुंडली ऐप इंस्टॉल हो गया है।');
   });
 
