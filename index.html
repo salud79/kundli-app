@@ -136,9 +136,9 @@ input,select{border-radius:8px;padding:10px}
 body{background:#fff2f7}
 .mast{border-color:#ead0df}
 .mast a{color:#8e2258}
-#kundliWideView{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:#8e2258;font:inherit;cursor:pointer}
-.kundli-wide-view .wrap{max-width:none;padding-inline:clamp(8px,2vw,28px)}
-@media(max-width:600px){.kundli-wide-view .panel{padding-inline:10px}}
+#kundliFullscreen{min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:#8e2258;font:inherit;cursor:pointer}
+:root:fullscreen .wrap{max-width:none;padding-inline:clamp(8px,2vw,28px)}
+@media(max-width:600px){:root:fullscreen .panel{padding-inline:10px}}
 .mast{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .kundli-app-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .kundli-app-actions button:not([hidden]){display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px;border:0;border-radius:6px;background:transparent;color:#8e2258;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
@@ -274,6 +274,8 @@ body{background:#fff2f7}
 }
 @media(max-width:480px){#chartBox .birth-charts{grid-template-columns:minmax(0,1fr)}}
 @media print{#birthWorkspace,.birth-overview{display:block}}
+.mast .kundli-app-actions{margin-top:0}
+.mast #kundliAppStatus,.mast #kundliFullscreenStatus{flex-basis:100%;margin:0}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -284,7 +286,13 @@ body{background:#fff2f7}
 <header class="mast noprint">
   <a href="#home">कुंडली गणना</a>
   <a href="https://www.nikhiljyoti.in/" target="_top" style="display:inline-flex;align-items:center;gap:.4em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6"/></svg>Home</a>
-  <button type="button" id="kundliWideView" aria-pressed="false">विस्तृत दृश्य</button>
+  <button type="button" id="kundliFullscreen" aria-pressed="false">⛶ Full screen</button>
+  <div class="kundli-app-actions" aria-label="कुंडली ऐप इंस्टॉल">
+    <button type="button" data-install-platform="android" hidden>↓ Android ऐप इंस्टॉल करें</button>
+    <button type="button" data-install-platform="windows" hidden>↓ Windows ऐप इंस्टॉल करें</button>
+  </div>
+  <p id="kundliAppStatus" class="sub" role="status" hidden></p>
+  <p id="kundliFullscreenStatus" class="sub" hidden>इस विंडो में फ़ुल स्क्रीन उपलब्ध नहीं है। <a href="https://kundli.nikhiljyoti.in/#birth" target="_blank" rel="noopener">कुंडली ऐप अलग टैब में खोलें</a></p>
 </header>
 <nav id="kundliNavigation" class="kundli-navigation noprint" aria-label="कुंडली ऐप के विकल्प" hidden>
   <a href="#home">← मुख्य पेज</a>
@@ -298,9 +306,7 @@ body{background:#fff2f7}
     <a href="#match"><b class="mark" aria-hidden="true">◎</b><strong>कुंडली मिलान</strong><span>दो जन्म कुंडलियों का 36 गुणों पर अष्टकूट मिलान</span></a>
   </div>
   <div class="kundli-app-actions noprint">
-    <button type="button" id="kundliInstall" hidden><span aria-hidden="true">↓</span> ऐप इंस्टॉल करें</button>
     <button type="button" id="kundliShare"><span aria-hidden="true">↗</span> शेयर करें</button>
-    <p id="kundliAppStatus" class="sub" role="status" hidden></p>
     <input id="kundliShareLink" aria-label="कुंडली ऐप का लिंक" readonly hidden>
   </div>
 </section>
@@ -3066,11 +3072,21 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     $('goToMatch').hidden = page !== 'birth';
     window.scrollTo(0,0);
   }
-  const wideViewButton = document.getElementById('kundliWideView');
-  wideViewButton.addEventListener('click', () => {
-    const expanded = document.body.classList.toggle('kundli-wide-view');
-    wideViewButton.setAttribute('aria-pressed', String(expanded));
-    wideViewButton.textContent = expanded ? 'सामान्य दृश्य' : 'विस्तृत दृश्य';
+  const fullscreenButton = $('kundliFullscreen');
+  const fullscreenStatus = $('kundliFullscreenStatus');
+  document.addEventListener('fullscreenchange', () => {
+    const active = Boolean(document.fullscreenElement);
+    fullscreenButton.setAttribute('aria-pressed', String(active));
+    fullscreenButton.textContent = active ? 'फ़ुल स्क्रीन से बाहर निकलें' : '⛶ Full screen';
+  });
+  fullscreenButton.addEventListener('click', async () => {
+    fullscreenStatus.hidden = true;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (_) {
+      fullscreenStatus.hidden = false;
+    }
   });
   const SAVED_CHARTS_KEY = 'kundli.savedCharts.v1';
   let saveCandidate = null;
@@ -3411,7 +3427,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 <footer class="wrap ephemeris-credit">गणना <a href="https://github.com/aloistr/swisseph">Swiss Ephemeris</a> और <a href="https://github.com/ptprashanttripathi/sweph-wasm/tree/v2.6.9">sweph-wasm 2.6.9</a> से · लाहिरी, Moshier, TRUEPOS, मध्यम राहु · <a href="https://www.gnu.org/licenses/agpl-3.0.html">AGPL-3.0</a></footer>
 <script>
 (() => {
-  const install = document.getElementById('kundliInstall');
+  const installButtons = document.querySelectorAll('[data-install-platform]');
   const share = document.getElementById('kundliShare');
   const status = document.getElementById('kundliAppStatus');
   const link = document.getElementById('kundliShareLink');
@@ -3426,37 +3442,46 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     status.hidden = !text;
   }
 
-  function updateInstallButton() {
-    install.hidden = !(standalone || installUrl) || displayMode.matches || navigator.standalone === true;
+  function updateInstallButtons() {
+    for (const button of installButtons) {
+      button.hidden = !(standalone || installUrl) || displayMode.matches || navigator.standalone === true;
+    }
   }
 
-  updateInstallButton();
-  displayMode.addEventListener('change', updateInstallButton);
+  updateInstallButtons();
+  displayMode.addEventListener('change', updateInstallButtons);
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     installPrompt = event;
   });
   window.addEventListener('appinstalled', () => {
     installPrompt = null;
-    install.hidden = true;
+    for (const button of installButtons) button.hidden = true;
     message('कुंडली ऐप इंस्टॉल हो गया है।');
   });
 
-  install.addEventListener('click', async () => {
-    if (installUrl && !standalone) {
-      window.open(installUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (installPrompt) {
-      const prompt = installPrompt;
-      installPrompt = null;
-      try {
-        await prompt.prompt();
-        return;
-      } catch (_) {}
-    }
-    message('Android पर ब्राउज़र मेनू से Install या Add to Home screen चुनें। iPhone पर Safari में शेयर मेनू से Add to Home Screen चुनें।');
-  });
+  const instructions = {
+    android: 'Android पर Chrome में कुंडली ऐप खोलें। ⋮ मेनू में “Install app” या “Add to Home screen” चुनें।',
+    windows: 'Windows पर Edge में ⋯ → Apps → Install this site as an app चुनें। Chrome में एड्रेस बार का Install आइकन देखें।'
+  };
+
+  for (const button of installButtons) {
+    button.addEventListener('click', async () => {
+      const platform = button.dataset.installPlatform;
+      const onDevice = platform === 'android' ? /Android/i.test(navigator.userAgent) : /Windows/i.test(navigator.userAgent);
+      if (window.self !== window.top || (installUrl && !standalone)) {
+        window.open(installUrl || new URL('./', location.href).href, '_blank', 'noopener,noreferrer');
+      } else if (onDevice && installPrompt) {
+        const prompt = installPrompt;
+        installPrompt = null;
+        try {
+          await prompt.prompt();
+          return;
+        } catch (_) {}
+      }
+      message(instructions[platform]);
+    });
+  }
 
   share.addEventListener('click', async () => {
     link.hidden = true;
