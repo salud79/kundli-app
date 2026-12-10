@@ -248,6 +248,32 @@ body{background:#fff2f7}
 .workbook-panel th,#chartBox th,#avBox th,#varshBox th{background:#fde7f1;color:#632141}
 .daily-points thead th{background:#fde7f1}
 @media print{body{background:#fff}}
+
+.wrap:has(#birth.result-ready:not([hidden])){max-width:1440px;padding-inline:clamp(12px,3vw,38px)}
+.birth-heading,.birth-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.birth-heading{justify-content:space-between;margin-bottom:14px}
+.birth-heading h1{margin:0}
+.birth-actions .tool{margin:0}
+#birthSummary{flex-basis:100%;margin:0;color:var(--muted);overflow-wrap:anywhere}
+#birthWorkspace{display:grid;grid-template-columns:minmax(170px,214px) minmax(0,1fr);align-items:start;gap:18px}
+#capture{min-width:0}
+#birthWorkspace #analysisGrid{position:sticky;top:10px;display:grid;grid-template-columns:1fr;gap:4px;margin:14px 0 0;padding:8px;background:#f8e6ef;border:1px solid var(--line);border-radius:16px;max-height:calc(100dvh - 24px);overflow:auto}
+#birthWorkspace #analysisGrid .tile{display:flex;align-items:center;gap:8px;min-height:42px;padding:7px 9px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--ink)}
+#birthWorkspace #analysisGrid .tile[aria-pressed="true"]{background:#822653;color:white}
+#birthWorkspace #analysisGrid .tile b{flex:none;margin:0;width:1.55rem;height:1.55rem;font-size:1rem}
+#analysisToggle{display:none}
+.birth-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:14px}
+.birth-overview .birth-positions,.dasha-summary{min-width:0;margin:0}
+.dasha-summary{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.dasha-summary h3{margin-top:0}
+@media(max-width:760px){
+  #birthWorkspace,.birth-overview{grid-template-columns:minmax(0,1fr);gap:8px}
+  #birthWorkspace #analysisGrid{position:static;max-height:none;margin:0}
+  #birthWorkspace #analysisGrid:not([data-open]){display:none}
+  #analysisToggle:not([hidden]){display:inline-flex}
+}
+@media(max-width:480px){#chartBox .birth-charts{grid-template-columns:minmax(0,1fr)}}
+@media print{#birthWorkspace,.birth-overview{display:block}}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -279,8 +305,18 @@ body{background:#fff2f7}
   </div>
 </section>
 <section id="birth" class="route" hidden>
-<h1>जन्म कुंडली विश्लेषण</h1>
-<div class="panel noprint">
+<header class="birth-heading noprint">
+  <h1>जन्म कुंडली विश्लेषण</h1>
+  <div class="birth-actions">
+    <button type="button" class="tool" id="editBirth" hidden>विवरण बदलें</button>
+    <button type="button" class="tool" id="newBirth">नई कुंडली</button>
+    <button type="button" class="tool" id="memberChartLogin">और कुंडलियाँ सहेजने के लिए लॉगिन करें</button>
+    <button type="button" class="tool" id="openBirthLibrary" aria-controls="savedBirthPanel" aria-expanded="false" hidden>सहेजी कुंडलियाँ</button>
+    <button type="button" class="tool" id="analysisToggle" aria-expanded="false" aria-controls="analysisGrid" hidden>गणनाएँ</button>
+  </div>
+  <p id="birthSummary" hidden></p>
+</header>
+<div class="panel noprint" id="birthFormPanel">
 
   <div class="grid">
     <div class="field">
@@ -313,15 +349,14 @@ body{background:#fff2f7}
 
   <div class="field" style="margin-top:14px"><label for="birthOffsetOverride">UTC ऑफ़सेट (यदि आवश्यक हो)</label><input id="birthOffsetOverride" type="number" min="-12" max="14" step="any" placeholder="जैसे 5.5"></div><div class="hint" id="hint">शहर का नाम लिखें — सूची से चुनें, GMT+ स्वतः निकल आएगा।</div>
   <button class="go" id="go" type="button">कुण्डली बनाएँ</button>
-  <div class="status" id="status" role="status"></div>
-
-  <div class="tools noprint" id="tools" style="display:none;">
+</div>
+<div class="status noprint" id="status" role="status"></div>
+<div class="tools noprint" id="tools" style="display:none;">
     <button class="tool" id="pdfBtn" type="button">PDF प्रिंट करें</button>
     
     <button class="tool" id="saveChart" type="button">कुंडली सहेजें</button><span class="toolMsg" id="toolMsg"></span>
   </div>
-
-  </div><section class="panel noprint" aria-labelledby="savedChartsHeading">
+<section id="savedBirthPanel" class="panel noprint" aria-labelledby="savedChartsHeading">
   <h2 id="savedChartsHeading">सहेजी गई कुंडलियाँ</h2>
   <div class="field">
     <label for="savedChartSelect">कुंडली चुनें</label>
@@ -333,22 +368,23 @@ body{background:#fff2f7}
     <label for="memberChartSelect">मेरी कुंडलियाँ</label>
     <select id="memberChartSelect" hidden disabled></select>
   </div>
-  <button class="tool" id="memberChartLogin" type="button">Wix खाते से लॉगिन करें</button>
+  
   <button class="tool" id="memberChartSave" type="button" hidden>खाते में सुरक्षित करें</button>
   <button class="tool" id="memberChartOpen" type="button" hidden disabled>कुंडली खोलें</button>
   <button class="tool" id="memberChartRename" type="button" hidden disabled>नाम बदलें</button>
   <button class="tool" id="memberChartRemove" type="button" hidden disabled>हटाएँ</button>
   <button class="tool" id="memberChartLogout" type="button" hidden>लॉग आउट</button>
+  <p id="memberPlanStatus" class="hint" hidden></p>
   <p class="status" id="memberChartStatus" role="status"></p>
 
 </section>
-<nav id="analysisGrid" aria-label="विश्लेषण के अनुभाग" hidden></nav><div id="capture">
+<div id="birthWorkspace" hidden><nav id="analysisGrid" class="noprint" aria-label="विश्लेषण के अनुभाग"></nav><div id="capture">
     <div id="chartBox" class="analysis-panel" hidden></div>
     
     <section id="dashaBox" class="analysis-panel" hidden></section><section id="numerologyBox" class="analysis-panel workbook-panel" hidden></section><section id="nameNumberBox" class="analysis-panel workbook-panel" hidden></section><section id="rootNumberBox" class="analysis-panel workbook-panel" hidden></section><section id="transitBox" class="analysis-panel workbook-panel" hidden></section><section id="monthlyTransitBox" class="analysis-panel workbook-panel" hidden></section><div id="avBox" class="analysis-panel" hidden></div>
     <div id="varshBox" class="analysis-panel" hidden></div>
 
-  </div>
+  </div></div>
 </section>
 <section id="match" class="route" hidden>
   <h1>कुंडली मिलान</h1>
@@ -898,7 +934,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
     parts.push('</tbody></table>');
 
-    parts.push(birthPlanetTable(d),'<section class="birth-positions">'+planetRulesHtml(d)+retrogradeAspectsHtml(d)+'</section>',birthDetailsHtml(d));
+    parts.push('<section class="birth-positions">'+planetRulesHtml(d)+retrogradeAspectsHtml(d)+'</section>',birthDetailsHtml(d));
     return parts.join('');
   }
 
@@ -1589,28 +1625,56 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     return cityKey(field.value) === key && matches.length === 1 ? matches[0] : null;
   }
 
+  let birthRevision = 0;
+
+  function toggleAnalysisMenu(open) {
+    $('analysisGrid').toggleAttribute('data-open', open);
+    $('analysisToggle').setAttribute('aria-expanded', String(open));
+  }
+
+  function setBirthResultView(show) {
+    $('birth').classList.toggle('result-ready', show);
+    $('birthWorkspace').hidden = !show;
+    $('birthSummary').hidden = !show;
+    $('editBirth').hidden = !show;
+    $('analysisToggle').hidden = !show;
+    $('birthFormPanel').hidden = show;
+    $('savedBirthPanel').hidden = show;
+    $('openBirthLibrary').hidden = !show;
+    $('openBirthLibrary').setAttribute('aria-expanded', 'false');
+    if (!show) toggleAnalysisMenu(false);
+  }
+
+  function clearBirthResult() {
+    setBirthResultView(false);
+    selectAnalysis(null);
+    LAST = null;
+    AV_CURRENT = null;
+    saveCandidate = null;
+    $('birthSummary').textContent = '';
+    $('savedChartStatus').textContent = '';
+    $('toolMsg').textContent = '';
+    $('tools').style.display = 'none';
+    for (const panel of $('capture').querySelectorAll('.analysis-panel')) panel.replaceChildren();
+  }
+
+  function birthOverviewHtml(data) {
+    const current = data.dasha.active.map(period => DASHA_LORDS[period.lord]).join(' / ');
+    const major = data.dasha.active[0];
+    return '<div class="birth-overview" id="birthOverview">' + birthPlanetTable(data) +
+      '<section class="dasha-summary"><h3>विंशोत्तरी दशा</h3>' +
+      (current ? '<p><strong>' + esc(current) + '</strong></p>' : '') +
+      (major ? '<p>वर्तमान महादशा की समाप्ति · ' + esc(jdStamp(major.end).slice(0,10)) + '</p>' : '') +
+      '<button type="button" class="tool" id="overviewDasha">विस्तृत दशा देखें</button></section></div>';
+  }
+
   function run({retryEngine = false} = {}) {
     var btn = $('go');
     if (btn.disabled) return;
     btn.disabled = true;
     setStatus('गणना की जा रही है…', false);
-    $('analysisGrid').hidden = true;
-    selectAnalysis(null);
-    saveCandidate = null;
-    $('savedChartStatus').textContent = '';
-    $('dashaBox').replaceChildren();
-
-    $('numerologyBox').replaceChildren();
-    $('rootNumberBox').replaceChildren();
-    $('nameNumberBox').replaceChildren();
-
-    $('transitBox').replaceChildren();
-    $('chartBox').innerHTML = '';
-    $('monthlyTransitBox').replaceChildren();
-    $('avBox').innerHTML = '';
-    $('varshBox').innerHTML = '';
-    $('tools').style.display = 'none';
-    $('toolMsg').textContent = '';
+    const revision = ++birthRevision;
+    clearBirthResult();
 
     var date, time;
     try {
@@ -1624,6 +1688,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
     const engine = retryEngine ? startSwiss().catch(() => startSwiss()) : startSwiss();
     return engine.then(resolveCity).then(function (city) {
+      if (revision !== birthRevision) return;
       if (!city) throw new Error('जन्म स्थान नहीं पहचाना गया — नाम लिखें और सूची से शहर चुनें।');
       chosen = city;
       $('place').value = city.label;
@@ -1643,7 +1708,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         longitude: city.lng
       });
 
-      $('chartBox').innerHTML = birthChartsHtml(data) + reportHtml(data);
+      $('chartBox').innerHTML = birthChartsHtml(data) + birthOverviewHtml(data) + reportHtml(data);
       renderDasha(data);
 
       $('numerologyBox').innerHTML = numerologyHtml(data);
@@ -1651,7 +1716,6 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       $('rootNumberBox').innerHTML = rootNumberHtml(data.birth);
       renderNameNumbers(data);
 
-      $('analysisGrid').hidden = false;
       $('avBox').innerHTML = ashtakHtml(data);
       renderAvDetail();
 
@@ -1669,11 +1733,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         ' · ' + city.label + ' · GMT' + (tz >= 0 ? '+' : '') + tz + ' (स्वतः)', false);
 
       $('hint').textContent = city.label + ' · GMT' + (tz >= 0 ? '+' : '') + tz + ' (स्वतः, जन्म तिथि से)';
+      $('birthSummary').textContent = [data.name || 'जातक', data.birthText, city.label,
+        'लग्न '+data.lagna.rashi, 'चन्द्र राशि '+data.moon.rashi, data.janmaNakshatra].filter(Boolean).join(' · ');
+      setBirthResultView(true);
       $('chartBox').scrollIntoView({block:'start'});
     }).catch(function (err) {
+      if (revision !== birthRevision) return;
       setStatus(err && err.message ? err.message : 'गणना में त्रुटि हुई।', true);
     }).then(function () {
-      btn.disabled = false;
+      if (revision === birthRevision) btn.disabled = false;
     });
   }
 
@@ -1685,7 +1753,41 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   $('time').addEventListener('change', showTz);
   $('birthOffsetOverride').addEventListener('input', showTz);
   $('place').addEventListener('keydown', function(e) { if (e.key === 'ArrowDown' && items.length) { e.preventDefault(); $('results').querySelector('button')?.focus(); } });
-  $('go').addEventListener('click', run);
+  $('go').addEventListener('click', () => run());
+  $('analysisToggle').addEventListener('click', () => {
+    const opening = !$('analysisGrid').hasAttribute('data-open');
+    toggleAnalysisMenu(opening);
+    if (opening) $('analysisGrid').querySelector('[aria-pressed="true"]')?.focus();
+  });
+  $('analysisGrid').addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !$('analysisGrid').hasAttribute('data-open')) return;
+    toggleAnalysisMenu(false);
+    $('analysisToggle').focus();
+  });
+  $('openBirthLibrary').addEventListener('click', () => {
+    const opening = $('savedBirthPanel').hidden;
+    $('savedBirthPanel').hidden = !opening;
+    $('openBirthLibrary').setAttribute('aria-expanded', String(opening));
+    if (opening) $('savedBirthPanel').scrollIntoView({block:'start'});
+  });
+  $('editBirth').addEventListener('click', () => {
+    $('birthFormPanel').hidden = false;
+    $('birthFormPanel').scrollIntoView({block:'start'});
+    $('name').focus({preventScroll:true});
+  });
+  $('newBirth').addEventListener('click', () => {
+    birthRevision++;
+    clearTimeout(timer);
+    chosen = null;
+    for (const id of ['name','gender','date','time','place','birthOffsetOverride']) $(id).value = '';
+    render([]);
+    $('hint').textContent = 'शहर का नाम लिखें — सूची से चुनें, GMT+ स्वतः निकल आएगा।';
+    setStatus('', false);
+    $('go').disabled = false;
+    clearBirthResult();
+    $('birthFormPanel').scrollIntoView({block:'start'});
+    $('name').focus({preventScroll:true});
+  });
 
   $('avBox').addEventListener('change', function (e) {
     if (e.target && e.target.id === 'avSel') renderAvDetail();
@@ -2917,7 +3019,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   });
 
   const tiles = [
-    ['◇','जन्म कुंडली','chartBox'],
+    ['◇','कुंडली सारांश','chartBox'],['⊙','ग्रह स्थिति','birthOverview'],
     ['◷','दशा विश्लेषण','dashaBox'],['▦','अष्टकवर्ग','avBox'],['☼','वर्षफल','varshBox'],['∑','अंक और ग्रह','numerologyBox'],['अ','अंक और नाम','nameNumberBox'],['#','मूलांक','rootNumberBox'],['◷','दैनिक गोचर','transitBox'],['▦','मासिक गोचर','monthlyTransitBox']
   ];
   $('analysisGrid').innerHTML = tiles.map(([icon,label,id]) =>
@@ -2926,7 +3028,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     '<button type="button" class="tile" id="tilePdf"><b aria-hidden="true">▤</b>कुंडली PDF</button>';
   function selectAnalysis(id) {
     for (const panel of $('capture').querySelectorAll('.analysis-panel')) {
-      panel.hidden = panel.id !== id;
+      panel.hidden = panel.id !== (id === 'birthOverview' ? 'chartBox' : id);
     }
     for (const button of $('analysisGrid').querySelectorAll('[data-section]')) {
       button.setAttribute('aria-pressed',String(button.dataset.section === id));
@@ -2937,12 +3039,22 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const button = event.target.closest('[data-section]');
     if (!button) return;
     const id = button.dataset.section;
+    openAnalysis(id);
+  });
+  $('capture').addEventListener('click', event => {
+    if (event.target.closest('#overviewDasha')) openAnalysis('dashaBox');
+  });
+
+  function openAnalysis(id) {
+    const menuWasOpen = $('analysisGrid').hasAttribute('data-open');
+    toggleAnalysisMenu(false);
     selectAnalysis(id);
+    if (menuWasOpen) $('analysisToggle').focus({preventScroll:true});
     if (id === 'monthlyTransitBox' && !$('monthlyTransitOutput').hasChildNodes()) {
       $('monthlyTransitForm').requestSubmit();
     }
     $(id).scrollIntoView({block:'start'});
-  });
+  }
   $('tilePdf').addEventListener('click', makePdf);
 
   function route() {
@@ -3061,12 +3173,12 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   const memberRedirectUri = 'https://kundli.nikhiljyoti.in/';
   const memberSessionKey = 'kundli-wix-member';
   const memberLoginKey = 'kundli-wix-login';
-  const memberCollection = 'PrivateKundliCharts';
-  const memberItems = '/wix-data/v2/items';
+  const memberChartEndpoint = 'https://www.nikhiljyoti.in/_functions/kundliMember';
   const memberSelect = $('memberChartSelect');
   const memberMessage = $('memberChartStatus');
   let memberToken;
   let memberCharts = [];
+  let memberPlan;
   let memberBusy = false;
 
   async function wixMemberRequest(path, {method = 'POST', body, token} = {}) {
@@ -3079,6 +3191,22 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     });
     if (!response.ok) throw new Error('Wix request failed: ' + response.status);
     return response.status === 204 ? {} : response.json();
+  }
+
+  async function memberChartRequest(action, fields = {}) {
+    const response = await fetch(memberChartEndpoint, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', Authorization:memberToken},
+      body: JSON.stringify({action, ...fields}),
+      cache: 'no-store'
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const error = new Error('Member chart request failed');
+      error.code = result.error;
+      throw error;
+    }
+    return result;
   }
 
   function renderMemberCharts() {
@@ -3094,6 +3222,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     memberSelect.disabled = memberBusy || !memberCharts.length;
     $('memberChartLogin').hidden = loggedIn;
     $('memberChartLogin').disabled = memberBusy;
+    $('memberPlanStatus').hidden = !loggedIn || !memberPlan;
+    $('memberPlanStatus').textContent = !memberPlan ? '' : memberPlan.paid
+      ? 'सशुल्क सदस्यता · असीमित कुंडलियाँ'
+      : 'निशुल्क खाता · ' + memberCharts.length + ' / ' + memberPlan.limit + ' कुंडलियाँ सहेजी गईं';
     for (const id of ['memberChartSave','memberChartLogout','memberChartOpen','memberChartRename','memberChartRemove']) {
       $(id).hidden = !loggedIn;
       $(id).disabled = memberBusy || (['memberChartOpen','memberChartRename','memberChartRemove'].includes(id) && !memberSelect.value);
@@ -3102,20 +3234,18 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
   async function refreshMemberCharts() {
     const entries = [];
-    const limit = 100;
-    for (let offset = 0; ; offset += limit) {
-      const result = await wixMemberRequest(memberItems + '/query', {
-        token: memberToken,
-        body: {dataCollectionId: memberCollection, consistentRead: true, query: {paging: {limit, offset}}}
-      });
-      for (const item of result.dataItems) {
+    let offset = 0;
+    do {
+      const result = await memberChartRequest('list', {offset});
+      if (offset === 0) memberPlan = {paid:result.paid, limit:result.limit};
+      for (const item of result.entries) {
         try {
-          const chart = JSON.parse(item.data.chartJson);
-          if (chart?.city?.label && chart.date && chart.time) entries.push({id: item.id, chart});
+          const chart = JSON.parse(item.chartJson);
+          if (chart?.city?.label && chart.date && chart.time) entries.push({id:item.id, chart});
         } catch { /* Skip records with invalid chart data. */ }
       }
-      if (result.dataItems.length < limit) break;
-    }
+      offset = result.nextOffset;
+    } while (offset !== null);
     memberCharts = entries;
   }
 
@@ -3126,7 +3256,13 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     memberMessage.textContent = '';
     try {
       await action();
-    } catch {
+    } catch (error) {
+      if (error.code === 'chart_limit') {
+        memberMessage.textContent = 'निशुल्क खाते की १० कुंडलियाँ पूरी हो गई हैं। मौजूदा कुंडली हटाएँ या सशुल्क योजना लें।';
+        return;
+      }
+      $('savedBirthPanel').hidden = false;
+      $('openBirthLibrary').setAttribute('aria-expanded', 'true');
       memberMessage.textContent = 'खाते की कार्रवाई पूरी नहीं हुई। ज़रूरत हो तो फिर लॉगिन करके प्रयास करें।';
     } finally {
       memberBusy = false;
@@ -3150,17 +3286,14 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       body: {auth: {authRequest: {clientId: memberClientId, redirectUri: memberRedirectUri, codeChallenge: challenge,
         codeChallengeMethod: 'S256', state, responseMode: 'fragment', responseType: 'code', scope: 'offline_access'}}}
     });
-    sessionStorage.setItem(memberLoginKey, JSON.stringify({state, verifier}));
+    sessionStorage.setItem(memberLoginKey, JSON.stringify({state, verifier, chart:saveCandidate}));
     location.assign(session.redirectSession.fullUrl);
   }));
 
   $('memberChartSave').addEventListener('click', () => memberAction(async () => {
     if (!saveCandidate) { memberMessage.textContent = 'पहले कुंडली बनाएँ।'; return; }
     const chart = saveCandidate;
-    await wixMemberRequest(memberItems, {
-      token: memberToken,
-      body: {dataCollectionId: memberCollection, dataItem: {data: {title: chart.name || 'बिना नाम', chartJson: JSON.stringify(chart)}}}
-    });
+    await memberChartRequest('save', {chart});
     memberMessage.textContent = 'कुंडली खाते में सुरक्षित हो गई।';
     await refreshMemberCharts();
   }));
@@ -3176,21 +3309,14 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if (!entry) return;
     const name = prompt('कुंडली का नया नाम', entry.chart.name)?.trim();
     if (!name) return;
-    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id), {
-      method: 'PUT', token: memberToken,
-      body: {dataCollectionId: memberCollection, dataItem: {id: entry.id, data: {
-        title: name, chartJson: JSON.stringify({...entry.chart, name})
-      }}}
-    });
+    await memberChartRequest('rename', {id:entry.id, name});
     await refreshMemberCharts();
     memberMessage.textContent = 'कुंडली का नाम बदल गया।';
   }));
   $('memberChartRemove').addEventListener('click', () => memberAction(async () => {
     const entry = selectedMemberChart();
     if (!entry || !confirm('इस कुंडली को अपने खाते से हटाएँ?')) return;
-    await wixMemberRequest(memberItems + '/' + encodeURIComponent(entry.id) + '?' + new URLSearchParams({dataCollectionId: memberCollection}), {
-      method: 'DELETE', token: memberToken
-    });
+    await memberChartRequest('remove', {id:entry.id});
     await refreshMemberCharts();
     memberMessage.textContent = 'कुंडली खाते से हट गई।';
   }));
@@ -3198,6 +3324,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const token = memberToken;
     memberToken = undefined;
     memberCharts = [];
+    memberPlan = undefined;
     sessionStorage.removeItem(memberSessionKey);
     const session = await wixMemberRequest('/_api/redirects-api/v1/redirect-session', {
       token, body: {logout: {clientId: memberClientId}, callbacks: {postFlowUrl: memberRedirectUri}}
@@ -3216,6 +3343,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const tokens = await wixMemberRequest('/oauth2/token', {
         body: {clientId: memberClientId, grantType: 'authorization_code', redirectUri: memberRedirectUri, code, codeVerifier: pending.verifier}
       });
+      if (pending.chart && !$('go').disabled) openSavedChart(pending.chart);
       sessionStorage.setItem(memberSessionKey, JSON.stringify({
         token: tokens.access_token, expires: Date.now() + Number(tokens.expires_in) * 1000
       }));
