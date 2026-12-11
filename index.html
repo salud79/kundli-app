@@ -267,6 +267,11 @@ body{background:#fff2f7}
 .birth-overview .birth-positions,.dasha-summary{min-width:0;margin:0}
 .dasha-summary{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .dasha-summary h3{margin-top:0}
+.dasha-neighbors{display:grid;gap:5px;margin:10px 0}
+.dasha-neighbors > div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;padding:6px 8px;border-radius:8px}
+.dasha-neighbors dt,.dasha-neighbors dd{margin:0;font-size:.85rem}
+.dasha-neighbors small{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
+.dasha-neighbor-current{background:#fde7f1}
 @media(max-width:760px){
   #birthWorkspace,.birth-overview{grid-template-columns:minmax(0,1fr);gap:8px}
   .wrap:has(#birth.result-ready:not([hidden])){padding-inline:12px}
@@ -1696,12 +1701,22 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   }
 
   function birthOverviewHtml(data) {
-    const current = data.dasha.active.map(period => DASHA_LORDS[period.lord]).join(' / ');
-    const major = data.dasha.active[0];
+    const {active, periods, cutoff} = data.dasha;
+    const current = active.map(period => DASHA_LORDS[period.lord]).join(' / ');
+    const index = periods.indexOf(active[0]);
+    const timeline = index < 0 ? '' : '<dl class="dasha-neighbors">' +
+      ['पिछली महादशा','वर्तमान महादशा','अगली महादशा'].map((label, offset) => {
+        const period = periods[index + offset - 1];
+        if (!period) return '<div><dt>' + label + '</dt><dd>—</dd></div>';
+        const start = jdStamp(Math.max(period.start, data.birthJd)).slice(0,10);
+        const end = jdStamp(Math.min(period.end, cutoff)).slice(0,10);
+        return '<div' + (offset === 1 ? ' class="dasha-neighbor-current"' : '') +
+          '><dt>' + label + '</dt><dd><strong>' + esc(DASHA_LORDS[period.lord]) +
+          '</strong><small>' + esc(start) + ' – ' + esc(end) + '</small></dd></div>';
+      }).join('') + '</dl>';
     return '<div class="birth-overview" id="birthOverview">' + birthPlanetTable(data) +
       '<section class="dasha-summary"><h3>विंशोत्तरी दशा</h3>' +
-      (current ? '<p><strong>' + esc(current) + '</strong></p>' : '') +
-      (major ? '<p>वर्तमान महादशा की समाप्ति · ' + esc(jdStamp(major.end).slice(0,10)) + '</p>' : '') +
+      (current ? '<p><strong>' + esc(current) + '</strong></p>' : '') + timeline +
       '<button type="button" class="tool" id="overviewDasha">विस्तृत दशा देखें</button></section></div>';
   }
 
