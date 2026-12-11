@@ -270,6 +270,7 @@ body{background:#fff2f7}
 .dasha-neighbors{display:grid;gap:5px;margin:10px 0}
 .dasha-neighbors > div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;padding:6px 8px;border-radius:8px}
 .dasha-neighbors dt,.dasha-neighbors dd{margin:0;font-size:.85rem}
+.dasha-neighbors dd{text-align:end;font-variant-numeric:tabular-nums}
 .dasha-neighbors small{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
 .dasha-neighbor-current{background:#fde7f1}
 @media(max-width:760px){
@@ -1703,16 +1704,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   function birthOverviewHtml(data) {
     const {active, periods, cutoff} = data.dasha;
     const current = active.map(period => DASHA_LORDS[period.lord]).join(' / ');
-    const index = periods.indexOf(active[0]);
-    const timeline = index < 0 ? '' : '<dl class="dasha-neighbors">' +
-      ['पिछली महादशा','वर्तमान महादशा','अगली महादशा'].map((label, offset) => {
-        const period = periods[index + offset - 1];
-        if (!period) return '<div><dt>' + label + '</dt><dd>—</dd></div>';
+    const timeline = '<dl class="dasha-neighbors" aria-label="महादशा क्रम">' +
+      periods.map(period => {
         const start = jdStamp(Math.max(period.start, data.birthJd)).slice(0,10);
         const end = jdStamp(Math.min(period.end, cutoff)).slice(0,10);
-        return '<div' + (offset === 1 ? ' class="dasha-neighbor-current"' : '') +
-          '><dt>' + label + '</dt><dd><strong>' + esc(DASHA_LORDS[period.lord]) +
-          '</strong><small>' + esc(start) + ' – ' + esc(end) + '</small></dd></div>';
+        const isCurrent = period === active[0];
+        return '<div' + (isCurrent ? ' class="dasha-neighbor-current" aria-current="true"' : '') +
+          '><dt><strong>' + esc(DASHA_LORDS[period.lord]) + '</strong>' +
+          (isCurrent ? '<small>वर्तमान</small>' : '') +
+          '</dt><dd>' + esc(start) + ' – ' + esc(end) + '</dd></div>';
       }).join('') + '</dl>';
     return '<div class="birth-overview" id="birthOverview">' + birthPlanetTable(data) +
       '<section class="dasha-summary"><h3>विंशोत्तरी दशा</h3>' +
