@@ -272,9 +272,9 @@ body{background:#fff2f7}
 .dasha-summary{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .dasha-summary h3{margin-top:0}
 .dasha-neighbors{display:grid;gap:5px;margin:10px 0}
-.dasha-neighbors > div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;padding:6px 8px;border-radius:8px}
+.dasha-neighbors > div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;padding:6px 8px;border-radius:8px}
 .dasha-neighbors dt,.dasha-neighbors dd{margin:0;font-size:.85rem}
-.dasha-neighbors dd{text-align:end;font-variant-numeric:tabular-nums}
+.dasha-neighbors dd{text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .dasha-neighbors small{display:block;font-size:.75rem;color:var(--muted);overflow-wrap:anywhere}
 .dasha-neighbor-current{background:#fde7f1}
 @media(max-width:760px){
