@@ -262,6 +262,7 @@ body{background:#fff2f7}
 #birthWorkspace #analysisGrid .tile[aria-pressed="true"]{background:#822653;color:white}
 #birthWorkspace #analysisGrid .tile b{flex:none;margin:0;width:1.55rem;height:1.55rem;font-size:1rem}
 #analysisToggle{display:none}
+.birth-save-actions{display:contents}
 .birth-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:14px}
 .birth-overview .birth-positions,.dasha-summary{min-width:0;margin:0}
 .dasha-summary{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
@@ -270,7 +271,9 @@ body{background:#fff2f7}
   #birthWorkspace,.birth-overview{grid-template-columns:minmax(0,1fr);gap:8px}
   #birthWorkspace #analysisGrid{position:static;max-height:none;margin:0}
   #birthWorkspace #analysisGrid:not([data-open]){display:none}
-  #analysisToggle:not([hidden]){display:inline-flex}
+  .birth-save-actions{display:inline-flex;flex-wrap:nowrap;align-items:stretch;gap:8px;max-width:100%;min-width:0}
+  .birth-save-actions .tool{white-space:normal}
+  #analysisToggle:not([hidden]){display:inline-flex;align-items:center}
 }
 @media(max-width:480px){#chartBox .birth-charts{grid-template-columns:minmax(0,1fr)}}
 @media print{#birthWorkspace,.birth-overview{display:block}}
@@ -317,7 +320,6 @@ body{background:#fff2f7}
     <button type="button" class="tool" id="newBirth">नई कुंडली</button>
     <button type="button" class="tool" id="memberChartLogin">और कुंडलियाँ सहेजने के लिए लॉगिन करें</button>
     <button type="button" class="tool" id="openBirthLibrary" aria-controls="savedBirthPanel" aria-expanded="false" hidden>सहेजी कुंडलियाँ</button>
-    <button type="button" class="tool" id="analysisToggle" aria-expanded="false" aria-controls="analysisGrid" hidden>गणनाएँ</button>
   </div>
   <p id="birthSummary" hidden></p>
 </header>
@@ -359,7 +361,11 @@ body{background:#fff2f7}
 <div class="tools noprint" id="tools" style="display:none;">
     <button class="tool" id="pdfBtn" type="button">PDF प्रिंट करें</button>
     
-    <button class="tool" id="saveChart" type="button">कुंडली सहेजें</button><span class="toolMsg" id="toolMsg"></span>
+    <div class="birth-save-actions">
+      <button class="tool" id="saveChart" type="button">कुंडली सहेजें</button>
+      <button type="button" class="tool" id="analysisToggle" aria-expanded="false" aria-controls="analysisGrid" hidden>संपूर्ण गणना</button>
+    </div>
+    <span class="toolMsg" id="toolMsg"></span>
   </div>
 <section id="savedBirthPanel" class="panel noprint" aria-labelledby="savedChartsHeading">
   <h2 id="savedChartsHeading">सहेजी गई कुंडलियाँ</h2>
