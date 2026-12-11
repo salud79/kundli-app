@@ -265,6 +265,10 @@ body{background:#fff2f7}
 .birth-save-actions{display:contents}
 .birth-overview{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:14px}
 .birth-overview .birth-positions,.dasha-summary{min-width:0;margin:0}
+.birth-overview-main{display:grid;gap:14px;min-width:0}
+.birth-facts{min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper);overflow-wrap:anywhere}
+.birth-facts h2{margin:0}
+.birth-facts table{width:100%}
 .dasha-summary{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .dasha-summary h3{margin-top:0}
 .dasha-neighbors{display:grid;gap:5px;margin:10px 0}
@@ -275,6 +279,8 @@ body{background:#fff2f7}
 .dasha-neighbor-current{background:#fde7f1}
 @media(max-width:760px){
   #birthWorkspace,.birth-overview{grid-template-columns:minmax(0,1fr);gap:8px}
+  .birth-overview-main{display:contents}
+  .birth-overview .birth-facts{grid-row:3}
   .wrap:has(#birth.result-ready:not([hidden])){padding-inline:12px}
   #birth.result-ready .birth-heading{
     display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
@@ -956,7 +962,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       '<p class="note">सामान्य चरण दृष्टि ऊपर ग्रह की जन्म राशि से दी गई है। इस अलग गणना में वक्री ग्रह से ठीक पिछली राशि को आधार मानकर वही चरण गिने गए हैं। राहु–केतु की दृष्टि ऊपर की तालिका में है।</p>'+
       workbookTable(['वक्री ग्रह','आधार राशि','एक चरण','दो चरण','तीन चरण','संपूर्ण'],rows);
   }
-  function reportHtml(d) {
+  function birthFactsHtml(d) {
     var parts = [];
     parts.push('<h2>' + esc(d.name || 'जातक') + ' की जन्म कुण्डली</h2>');
     parts.push('<p style="color:#8A7561;font-size:13px;">' + (d.gender ? esc(d.gender) + ' · ' : '') + esc(d.birthText) + (d.place ? ' · ' + esc(d.place) : '') + '</p>');
@@ -977,8 +983,12 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
     parts.push('</tbody></table>');
 
-    parts.push('<section class="birth-positions">'+planetRulesHtml(d)+retrogradeAspectsHtml(d)+'</section>',birthDetailsHtml(d));
-    return parts.join('');
+    return '<section class="birth-facts">' + parts.join('') + '</section>';
+  }
+
+  function reportHtml(d) {
+    return '<section class="birth-positions">' + planetRulesHtml(d) +
+      retrogradeAspectsHtml(d) + '</section>' + birthDetailsHtml(d);
   }
 
   /* ---------------- अष्टक वर्ग ---------------- */
@@ -1714,7 +1724,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
           (isCurrent ? '<small>वर्तमान</small>' : '') +
           '</dt><dd>' + esc(start) + ' – ' + esc(end) + '</dd></div>';
       }).join('') + '</dl>';
-    return '<div class="birth-overview" id="birthOverview">' + birthPlanetTable(data) +
+    return '<div class="birth-overview" id="birthOverview"><div class="birth-overview-main">' +
+      birthPlanetTable(data) + birthFactsHtml(data) + '</div>' +
       '<section class="dasha-summary"><h3>विंशोत्तरी दशा</h3>' +
       (current ? '<p><strong>' + esc(current) + '</strong></p>' : '') + timeline +
       '<button type="button" class="tool" id="overviewDasha">विस्तृत दशा देखें</button></section></div>';
