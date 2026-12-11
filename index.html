@@ -435,6 +435,8 @@ body{background:#fff2f7}
 <div id="birthWorkspace" hidden><nav id="analysisGrid" class="noprint" aria-label="विश्लेषण के अनुभाग"></nav><div id="capture">
     <div id="chartBox" class="analysis-panel" hidden></div>
     
+    <section id="marriageAnalysisBox" class="analysis-panel panel" hidden></section>
+    <section id="careerAnalysisBox" class="analysis-panel panel" hidden></section>
     <section id="dashaBox" class="analysis-panel" hidden></section><section id="numerologyBox" class="analysis-panel workbook-panel" hidden></section><section id="nameNumberBox" class="analysis-panel workbook-panel" hidden></section><section id="rootNumberBox" class="analysis-panel workbook-panel" hidden></section><section id="transitBox" class="analysis-panel workbook-panel" hidden></section><section id="monthlyTransitBox" class="analysis-panel workbook-panel" hidden></section><div id="avBox" class="analysis-panel" hidden></div>
     <div id="varshBox" class="analysis-panel" hidden></div>
 
@@ -1455,7 +1457,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   }
 
   const KUNDLI_PRINT_CSS = "@page{size:A4;margin:15mm 14mm 16mm}\n*{box-sizing:border-box}\nbody{margin:0;background:white;color:#2d2530;font:10pt/1.5 \"Nirmala UI\",\"Noto Sans Devanagari\",Mangal,sans-serif}\n.report-header{border-bottom:2px solid #873052;margin-bottom:5mm;padding-bottom:3mm}\n.report-header h1{margin:0;color:#722644;font-size:22pt}\n.report-header p{margin:1mm 0 0;font-weight:600}\nh2,h3,h4,summary,.chartTitle{break-after:avoid-page;color:#722644}\nh2,h3{margin:4mm 0 2mm;font-size:14pt}\nh4{margin:3mm 0 1.5mm;font-size:11pt}\np{margin:1.5mm 0 2mm;orphans:3;widows:3}\n.report-section+.report-section{margin-top:5mm}\n.birth-charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4mm;break-inside:avoid-page}\n.birth-charts section{min-width:0;border:1px solid #d5b6c4;border-radius:2mm;padding:2mm;text-align:center}\n.birth-charts h3{margin:0;color:#722644}\n.birth-charts p{margin:0 0 2mm}\nsvg{display:block;max-width:100%;height:auto;margin:2mm auto;break-inside:avoid-page}\n.birth-charts svg{width:100%;margin:0}\n.birth-charts svg .chart-sign{fill:#581933;font-weight:700}\n.birth-charts svg .chart-planet{font-weight:650}\n.report-section>svg,.report-section :not(.birth-charts)>svg:not(.birth-chart){max-height:110mm}\n.birth-details{display:block}\n.scrollx{overflow:visible;max-width:none}\ntable{width:100%;border-collapse:collapse;overflow-wrap:anywhere;margin:2mm 0 3mm;font-size:9pt}\nthead{display:table-header-group}\ntfoot{display:table-footer-group}\ntr{break-inside:avoid-page}\nth,td{padding:1.1mm 1.4mm;border-bottom:1px solid #e3d7dd;vertical-align:top;text-align:start}\nthead th{border-bottom:1px solid #b28298;color:#64223c;background:#f7edf2}\ntbody th{font-weight:600}\n.note,.sub,.legend{font-size:8.5pt;color:#604c55}\ndetails{margin:2mm 0}\nsummary{font-weight:650}\nul{padding-left:6mm}\n.number-yantra{width:auto;text-align:center}\n.number-yantra td{text-align:center;border:1px solid #d5b6c4}\n@media screen{body{max-width:182mm;margin:8mm auto;padding:0 4mm}}\n";
-  const PRINT_SECTION_IDS = ['chartBox','dashaBox','avBox','varshBox','numerologyBox',
+  const PRINT_SECTION_IDS = ['chartBox','dashaBox','marriageAnalysisBox','careerAnalysisBox','avBox','varshBox','numerologyBox',
     'nameNumberBox','rootNumberBox','transitBox','monthlyTransitBox'];
 
   function kundliPrintDocument(data, sections) {
@@ -1826,6 +1828,80 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     for (const panel of $('capture').querySelectorAll('.analysis-panel')) panel.replaceChildren();
   }
 
+  function marriageDirection(venusSign) {
+    const directions = {
+      सूर्य:'पूर्व', चन्द्र:'उत्तर-पश्चिम', मंगल:'दक्षिण', बुध:'उत्तर',
+      गुरु:'उत्तर-पूर्व', शुक्र:'दक्षिण-पूर्व', शनि:'पश्चिम'
+    };
+    const opposite = (venusSign + 6) % 12;
+    const lord = RASHI_LORDS[opposite];
+    return {opposite,lord,direction:directions[lord]};
+  }
+
+  function careerLordScore(lagnaSign) {
+    const tenthSign = (lagnaSign + 9) % 12;
+    const lord = RASHI_LORDS[tenthSign];
+    const years = DASHA_YEARS[DASHA_LORDS.indexOf(lord)];
+    const product = (lagnaSign + 1) * (tenthSign + 1) * years;
+    const remainder = product % 12;
+    const states = ['स्नान','भ्रमण','भोजन','निद्रा','पूजा','दैनिक चर्या','क्रोधित','आराम','प्रसन्न','खेल','वार्तालाप','दुःखी'];
+    const readings = ['साधारण','साधारण','साधारण','अत्यन्त साधारण','साधारण','मिश्रित','निकृष्ट','निकृष्ट','उत्तम','साधारण','मिश्रित','निकृष्ट'];
+    const index = (remainder || 12) - 1;
+    return {tenthSign,lord,years,product,remainder,state:states[index],reading:readings[index]};
+  }
+
+  function renderLifeAnalysis(data) {
+    const lagna = data.lagna.signIndex;
+    const seventh = (lagna + 6) % 12;
+    const seventhLord = RASHI_LORDS[seventh];
+    const eighthLord = RASHI_LORDS[(lagna + 7) % 12];
+    const career = careerLordScore(lagna);
+    const inSeventh = data.planets.filter(planet => planet.signIndex === seventh);
+    const venus = data.planets.find(planet => planet.name === 'शुक्र');
+    const direction = venus && marriageDirection(venus.signIndex);
+    const rows = [];
+    for (const major of data.dasha.periods) {
+      const majorLord = DASHA_LORDS[major.lord];
+      if (majorLord !== career.lord && majorLord !== seventhLord) continue;
+      for (const minor of dashaChildren(major)) {
+        const minorLord = DASHA_LORDS[minor.lord];
+        const reasons = [];
+        if (majorLord === career.lord && minorLord === eighthLord) reasons.push('दशमेश की महादशा और अष्टमेश की अंतर्दशा');
+        if (majorLord === seventhLord && inSeventh.some(planet => planet.name === minorLord)) {
+          reasons.push('सप्तमेश की महादशा और सप्तम भाव में स्थित ग्रह की अंतर्दशा');
+        }
+        const start = Math.max(minor.start,data.birthJd);
+        const end = Math.min(minor.end,data.dasha.cutoff);
+        if (reasons.length && start < end) {
+          rows.push('<tr><td>' + esc(jdStamp(start).slice(0,10)) + '</td><td>' +
+            esc(jdStamp(end).slice(0,10)) + '</td><td>' + esc(majorLord + ' / ' + minorLord) +
+            '</td><td>' + esc(reasons.join(' · ')) + '</td></tr>');
+        }
+      }
+    }
+    $('marriageAnalysisBox').innerHTML = '<h3>विवाह विश्लेषण</h3>' +
+      (direction ? '<p><strong>ससुराल की संभावित दिशा</strong> · ' + esc(direction.direction) +
+        '</p><p class="sub">शुक्र की राशि ' + esc(RASHIS[venus.signIndex]) + ' से सातवीं राशि ' +
+        esc(RASHIS[direction.opposite]) + ' है। उसके स्वामी ' + esc(direction.lord) +
+        ' की दिशा ली गई है।</p>' : '') +
+      '<h4>महादशा और अंतर्दशा के संकेत</h4><p class="sub">नीचे की अवधियाँ लागू ज्योतिषीय योग दिखाती हैं। तिथियाँ UTC में हैं।</p>' +
+      (rows.length ? '<div class="scrollx"><table><thead><tr><th scope="col">आरंभ</th>' +
+        '<th scope="col">समाप्ति</th><th scope="col">महादशा / अंतर्दशा</th><th scope="col">लागू योग</th>' +
+        '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'
+        : '<p>इन दो दशा नियमों से कोई अवधि नहीं मिली।</p>');
+
+    const inTenth = data.planets.filter(planet => planet.signIndex === career.tenthSign);
+    $('careerAnalysisBox').innerHTML = '<h3>आजीविका विश्लेषण</h3>' +
+      '<p><strong>दशम भाव</strong> · ' + esc(RASHIS[career.tenthSign]) +
+      ' · <strong>दशमेश</strong> · ' + esc(career.lord) + '</p>' +
+      '<p><strong>दशम भाव में ग्रह</strong> · ' + esc(inTenth.map(planet => planet.name).join(', ') || 'कोई ग्रह नहीं') + '</p>' +
+      '<h4>दशमेश का संख्यात्मक फल</h4><p>' +
+      (lagna + 1) + ' × ' + (career.tenthSign + 1) + ' × ' + career.years + ' = ' + career.product +
+      ' · 12 से भाग देने पर शेष ' + career.remainder + '</p>' +
+      '<p><strong>दशमेश की स्थिति</strong> · ' + esc(career.state) +
+      ' · <strong>ज्योतिषीय फल</strong> · ' + esc(career.reading) + '</p>';
+  }
+
   function birthOverviewHtml(data) {
     const {active, periods, cutoff} = data.dasha;
     const current = active.map(period => DASHA_LORDS[period.lord]).join(' / ');
@@ -1888,6 +1964,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
       $('chartBox').innerHTML = birthChartsHtml(data) + birthOverviewHtml(data) + reportHtml(data);
       renderDasha(data);
+      renderLifeAnalysis(data);
 
       $('numerologyBox').innerHTML = numerologyHtml(data);
       bindQuestionNumbers();
@@ -3198,7 +3275,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
   const tiles = [
     ['◇','कुंडली सारांश','chartBox'],['⊙','ग्रह स्थिति','birthOverview'],
-    ['◷','दशा विश्लेषण','dashaBox'],['▦','अष्टकवर्ग','avBox'],['☼','वर्षफल','varshBox'],['∑','अंक और ग्रह','numerologyBox'],['अ','अंक और नाम','nameNumberBox'],['#','मूलांक','rootNumberBox'],['◷','दैनिक गोचर','transitBox'],['▦','मासिक गोचर','monthlyTransitBox']
+    ['◷','दशा विश्लेषण','dashaBox'],['◇','विवाह विश्लेषण','marriageAnalysisBox'],['▤','आजीविका विश्लेषण','careerAnalysisBox'],['▦','अष्टकवर्ग','avBox'],['☼','वर्षफल','varshBox'],['∑','अंक और ग्रह','numerologyBox'],['अ','अंक और नाम','nameNumberBox'],['#','मूलांक','rootNumberBox'],['◷','दैनिक गोचर','transitBox'],['▦','मासिक गोचर','monthlyTransitBox']
   ];
   $('analysisGrid').innerHTML = tiles.map(([icon,label,id]) =>
     '<button type="button" class="tile" aria-pressed="false" data-section="' + id + '" aria-controls="' + id + '"><b aria-hidden="true">' + icon +
