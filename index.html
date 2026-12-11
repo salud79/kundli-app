@@ -285,7 +285,6 @@ body{background:#fff2f7}
 <div class="wrap">
 <header class="mast noprint">
   <a href="#home">कुंडली गणना</a>
-  <a href="https://www.nikhiljyoti.in/" target="_top" style="display:inline-flex;align-items:center;gap:.4em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5M5.5 9v11h13V9M10 20v-6h4v6"/></svg>Home</a>
   <button type="button" id="kundliFullscreen" aria-pressed="false">⛶ Full screen</button>
   <div id="kundliInstallOptions" class="kundli-app-actions" aria-label="कुंडली ऐप इंस्टॉल" hidden>
     <button type="button" data-install-platform="android" hidden>↓ Android ऐप इंस्टॉल करें</button>
@@ -3436,6 +3435,9 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   const installUrl = document.querySelector('meta[name="kundli-install-url"]')?.content;
   const shareUrl = installUrl || (standalone ? new URL('./', location.href).href : 'https://www.nikhiljyoti.in/kundli');
   const displayMode = matchMedia('(display-mode: standalone)');
+  const clientPlatform = navigator.userAgentData?.platform || navigator.userAgent || '';
+  const installPlatform = /Android/i.test(clientPlatform) ? 'android'
+    : /Windows/i.test(clientPlatform) ? 'windows' : null;
   let installPrompt;
   const installedKey = 'nikhil-kundli-installed';
   let installed = displayMode.matches || navigator.standalone === true;
@@ -3455,8 +3457,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
 
   function updateInstallButtons() {
     if (displayMode.matches || navigator.standalone === true) markInstalled();
-    installOptions.hidden = installed || !(standalone || installUrl);
-    for (const button of installButtons) button.hidden = installOptions.hidden;
+    installOptions.hidden = installed || !installPlatform || !(standalone || installUrl);
+    for (const button of installButtons) {
+      button.hidden = installOptions.hidden || button.dataset.installPlatform !== installPlatform;
+    }
   }
 
   updateInstallButtons();
@@ -3486,10 +3490,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   for (const button of installButtons) {
     button.addEventListener('click', async () => {
       const platform = button.dataset.installPlatform;
-      const onDevice = platform === 'android' ? /Android/i.test(navigator.userAgent) : /Windows/i.test(navigator.userAgent);
+      if (platform !== installPlatform) return;
       if (window.self !== window.top || (installUrl && !standalone)) {
         window.open(installUrl || new URL('./', location.href).href, '_blank', 'noopener,noreferrer');
-      } else if (onDevice && installPrompt) {
+      } else if (installPrompt) {
         const prompt = installPrompt;
         installPrompt = null;
         try {
