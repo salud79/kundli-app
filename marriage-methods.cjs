@@ -49,7 +49,7 @@ function venusTargets(pinda, bindus) {
 
 // Chara periods: astroword.in/chara-dasha-calculator and /learn/u8-l4.
 // Seven karakas, ordinary lords for padas, node co-lords for duration only.
-function chara(data) {
+function chara(data, detail=false) {
   const asc = data.lagna.signIndex;
   const positions = data.planets.map(p => p.signIndex);
   const degrees = data.planets.map(p => p.longitude % 30);
@@ -88,11 +88,14 @@ function chara(data) {
     const length = (i < 12 ? duration(s) : 12 - duration(s)) * 365.2425;
     for (let j = 1; j <= 12 && length; j++) {
       const ad = wrap(s + direction(wrap(s + 8)) * j);
-      periods.push({end:start + length * j / 12, linked:linked(ad)});
+      periods.push({end:start + length * j / 12, linked:linked(ad),ad});
     }
     start += length;
   }
-  return time => periods.find(p => time < p.end).linked;
+  return time => {
+    const p = periods.find(p => time < p.end);
+    return detail ? p : p.linked;
+  };
 }
 
 function starSub(longitude) {
@@ -110,7 +113,7 @@ function starSub(longitude) {
 // occupation/ownership through the star lord and planet. No node proxies.
 // Require a seventh-cusp link and all three period lords to contribute,
 // covering 2,7,11 collectively. This joint criterion is exploratory.
-function kp(data) {
+function kp(data, detail=false) {
   const {module:m, cusps, angles} = page.swiss;
   const time = data.birthJd;
   try {
@@ -128,11 +131,13 @@ function kp(data) {
     });
     const links = bodies.map((degree,i) =>
       [...houses[i], ...houses[starSub(degree).star]].filter(h => [2,7,11].includes(h)));
-    const promise = links[starSub(edges[6]).sub].length > 0;
+    const cusp = links[starSub(edges[6]).sub];
+    const promise = cusp.length > 0;
     const at = dashaAt(page.dasha(bodies[1],time,time).periods);
     return t => {
       const periods = at(t).map(id => links[id]);
-      return promise && periods.every(list => list.length) && new Set(periods.flat()).size === 3;
+      const match = promise && periods.every(list => list.length) && new Set(periods.flat()).size === 3;
+      return detail ? {match, strict:match && cusp.includes(7)} : match;
     };
   } finally {
     m._swe_set_sid_mode(1,0,0);
@@ -152,7 +157,24 @@ function transitAt(time, id) {
   return day.get(id);
 }
 
-function evaluate(data, compareReadings = false) {
+// BPHS, kalatra chapter 31–32. Experimental D9 reading. Only whole
+// life years are specified. For a month-only record use interval overlap.
+function lifeYears(data, birth, event) {
+  const a = data.lagna.signIndex, nav = ninth(data.lagna.longitude);
+  const pos = id => data.planets[id].signIndex;
+  const d9 = id => ninth(data.planets[id].longitude);
+  const [y,m,d] = birth.slice(0,10).split("-").map(Number);
+  const [ey,em,ed] = event.split("-").map(Number);
+  const lo = Date.UTC(ey,(em || 1)-1,ed || 1);
+  const hi = ed ? lo+86400000 : Date.UTC(ey,em || 12,1);
+  const overlaps = n => Date.UTC(y+n-1,m-1,d)<hi && Date.UTC(y+n,m-1,d)>lo;
+  return {
+    BP31: d9(rulers[a])===wrap(nav+6) && pos(rulers[wrap(a+6)])===wrap(a-1) && [23,26].some(overlaps),
+    BP32: pos(rulers[wrap(a+7)])===wrap(a+6) && d9(5)===nav && [25,33].some(overlaps)
+  };
+}
+
+function evaluate(data, compareReadings = false, phase2 = false) {
   const av = page.avCompute(data);
   const shodhan = page.shodhanCompute(data,av);
   const pinda = strength.readStrength(av,shodhan).Venus.shodhyaPinda;
@@ -170,8 +192,13 @@ function evaluate(data, compareReadings = false) {
     return winners.length === 1 ? winners : [];
   });
   const period = dashaAt(data.dasha.periods);
-  const charaAt = chara(data);
-  const kpAt = kp(data);
+  const charaAt = chara(data,phase2);
+  const kpAt = kp(data,phase2);
+  const second = rulers[wrap(data.lagna.signIndex+1)];
+  const dispositor = rulers[data.planets[second].signIndex];
+  const navLord = rulers[wrap(ninth(data.lagna.longitude)+6)];
+  const navPoint = ninth(data.planets[navLord].longitude);
+  const product = pinda * shodhan.raw[wrap(data.planets[5].signIndex+6)][5];
   return time => {
     const ids = period(time);
     const lords = ids.map(i => names[i]);
@@ -189,8 +216,9 @@ function evaluate(data, compareReadings = false) {
     const avStar = Math.floor(transit.Jupiter * 27 / 360) === target.star;
     const avSign = guru === target.sign;
     const avLord = ids.slice(0,2).includes(rulers[target.sign]);
-    const jaimini = charaAt(time);
-    const kpMatch = kpAt(time);
+    const ad = charaAt(time), screen = kpAt(time);
+    const jaimini = phase2 ? ad.linked : ad;
+    const kpMatch = phase2 ? screen.match : screen;
     const classical = x12 || x13[0] || x14[0];
     const avMatch = avStar || avSign || avLord;
     // Jataka Parijata XIV.29. Keep the conflicting Sanskrit (8) and
@@ -203,6 +231,18 @@ function evaluate(data, compareReadings = false) {
     } : {};
     return {
       ...variants,
+      ...(phase2 ? {
+        JP_first:ids[0]===rulers[points[2]] || ids[1]===rulers[points[2]],
+        JP_second:ids[0]===dispositor || ids[1]===dispositor,
+        X13_both:x13[0] && x13[1],
+        X14_both:x14[0] && x14[1],
+        double7:[points[1],points[3]].some(s =>
+          [0,4,6,8].includes(wrap(s-guru)) && [0,2,6,9].includes(wrap(s-saturn))),
+        CharaD9:ad.ad===navPoint,
+        KP7:screen.strict,
+        AV_nonzero:(product%27!==0 && avStar) || (product%12!==0 && (avSign || avLord)),
+        Phala7:classical && kpMatch && double
+      } : {}),
       X12:x12, X13_MD:x13[0], X13_AD:x13[1], X13_PD:x13[2],
       X14_MD:x14[0], X14_AD:x14[1], X14_PD:x14[2],
       AV_star:avStar, AV_sign:avSign, AV_lord:avLord, AV_any:avMatch,
@@ -223,7 +263,7 @@ function audit(row, options = {}) {
     Math.abs((body.longitude + data.ayanamsa - row[7][i] + 540) % 360 - 180));
   const maxError = Math.max(...errors);
   assert.ok(maxError < .12, name + " chart mismatch: " + maxError);
-  const at = evaluate(data, options.compareReadings === true);
+  const at = evaluate(data, options.compareReadings === true, options.phase2 === true);
   assert.ok(Math.abs(page.swissBody(data.birthJd,0).longitude - data.sun.longitude) < 1e-7,
     "KP must restore the page's sidereal mode");
   const calendar = localCalendar(zone);
