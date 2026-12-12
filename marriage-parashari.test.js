@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const a=require('./marriage-parashari.js');
+const n={ascendant:0,planets:{Sun:0,Moon:30,Mars:0,Mercury:60,Jupiter:60,Venus:180,Saturn:120}};
+const c=a.natalContext(n);
+assert.equal(c.firstLord,"Mars");
+assert.equal(c.seventhLord,"Venus");
+for(const p of ["Mars","Jupiter","Saturn"])assert.ok(c.aspecting.includes(p));
+assert.ok(c.occupants.includes("Venus"));
+assert.equal(a.phaladeepika1012(n,{Venus:120}).matchedPlanets.length,1);
+assert.equal(a.phaladeepika1012(n,{Venus:30}).matchedPlanets.length,0);
+assert.ok(a.phaladeepika1013(n,{Mars:180},"Venus").matched);
+assert.equal(a.phaladeepika1013(n,{Mars:0},"Venus").matched,false);
+assert.equal(a.phaladeepika1013(n,{Mars:180},"Mercury").matched,false);
