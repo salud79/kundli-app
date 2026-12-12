@@ -1,6 +1,6 @@
 /* Phaladeepika IV.1-24: research-only, explicit input units (rupa).
 Source: https://sanskritdocuments.org/doc_z_misc_sociology_astrology/phaladIpika.html
-Numerical weights for qualitative rules must be supplied explicitly. */
+calculateBala uses explicit weights. calculateChartBala opts into the documented supplementary model. */
 (function(root){
 "use strict";
 const minimum=Object.freeze({Sun:6.5,Moon:6,Mars:5,Mercury:7,Jupiter:6.5,Venus:5.5,Saturn:5});
@@ -141,6 +141,7 @@ function rasiDignity(planet, longitude, relation) {
  const [start, end] = moolatrikona[planet];
  if (sign === Math.floor(norm(peak + 180) / 30)) return "debilitated";
  if (position !== peak && position >= start && position < end) return "moolatrikona";
+ if (planet === "Mercury" && position >= 170 && position < 180) return "own";
  if (sign === Math.floor(peak / 30)) return "exalted";
  return relation;
 }
@@ -199,6 +200,130 @@ function calculateBala(planet, input = {}, weights = {}) {
  return {...evaluation, breakdown: {kala, cheshta, ayana, sthana}};
 }
 
-const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha,vargaLords,vargaRelations,friendship,conventionalPaksha,conventionalDig,motionData,declinationData,kalabala,cheshtabala,ayanabala,sthanabala,calculateBala});
+// Optional numerical research model. Phaladeepika IV.1–3 establishes
+// the six categories. The following supplements are not a textual identity:
+// https://lakshminarayanlenasia.com/articles/phaldipika.pdf (ch. IV notes)
+// https://vedicpupil.in/library/books/brihat-parashara-hora-shastra/chapter-27
+// BPHS 27.18, 21–25 supply motion. No doubling of solar/lunar strengths.
+// No drik, naisargika or other seventh contribution is added to the total.
+const week = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"];
+const horaOrder = ["Saturn", "Jupiter", "Mars", "Sun", "Venus", "Mercury", "Moon"];
+const motionClasses = Object.freeze({
+ vakra: 1, anuvakra: .5, vikala: .25, manda: .25,
+ mandatara: .5, sama: .5, chara: .75, atichara: .5
+});
+
+function finite(value, name) {
+ if (!Number.isFinite(value)) throw new TypeError(name + " must be finite");
+ return value;
+}
+
+// All instants use a single continuous scale (e.g. UT Julian days).
+// weekday is the weekday at the preceding sunrise, Sunday = 0.
+// elapsedDays counts completed sunrise days since the chosen 360-day epoch.
+function birthPeriods({birth, sunrise, sunset, nextSunrise, weekday, elapsedDays}) {
+ if (![birth, sunrise, sunset, nextSunrise].every(Number.isFinite) ||
+     !(sunrise < sunset && sunset < nextSunrise && sunrise <= birth && birth < nextSunrise)) {
+  throw new RangeError("Expected birth within the supplied sunrise-to-sunrise interval");
+ }
+ if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6 ||
+     !Number.isSafeInteger(elapsedDays) || elapsedDays < 0) {
+  throw new RangeError("Expected weekday 0–6 and nonnegative elapsedDays");
+ }
+ const daytime = birth < sunset;
+ const start = daytime ? sunrise : sunset;
+ const end = daytime ? sunset : nextSunrise;
+ // Compare instants to avoid assigning a rounded boundary to the prior hora.
+ let slot = 0;
+ while (slot < 11 && birth >= start + (end - start) * (slot + 1) / 12) slot++;
+ const hourIndex = slot + (daytime ? 0 : 12);
+ const day = week[weekday];
+ const firstLord = duration => week[(weekday + 7 - elapsedDays % duration % 7) % 7];
+ const periodLords = {
+  year: firstLord(360), month: firstLord(30), day,
+  hour: horaOrder[(horaOrder.indexOf(day) + hourIndex) % 7]
+ };
+ const thirds = daytime ? ["Mercury", "Sun", "Saturn"] : ["Moon", "Venus", "Mars"];
+ return {daytime, periodLords, hora: hourIndex + 1, thirdLord: thirds[Math.floor(slot / 4)]};
+}
+
+function numericalMotion(planet, body, ayana, phase) {
+ if (planet === "Sun") return {rupa: ayana, method: "solar-ayana"};
+ if (planet === "Moon") return {rupa: phase, method: "lunar-phase"};
+ if (body.meanLongitude != null || body.fastApex != null) {
+  const mean = finite(body.meanLongitude, "meanLongitude");
+  const apex = finite(body.fastApex, "fastApex");
+  const delta = norm(body.longitude - mean + 180) - 180;
+  const kendra = angularDistance(apex, mean + delta / 2);
+  return {rupa: kendra / 180, kendra, method: "BPHS 27.24–25"};
+ }
+ const kind = body.motionClass ?? (body.retro === true ? "vakra" :
+  body.speed === 0 ? "vikala" : body.speed < 0 ? "vakra" : null);
+ if (kind == null) return {rupa: null, method: "requires motionClass or meanLongitude and fastApex"};
+ if (!Object.hasOwn(motionClasses, kind)) throw new RangeError("Invalid motionClass");
+ return {rupa: motionClasses[kind], kind, method: "BPHS 27.21–23"};
+}
+
+// Chart uses chartAtJd's seven-planet order. Enrich each body with signed
+// equatorial declination (degrees), combustion and motion facts. Supply
+// sidereal house centres keyed 1,4,7,10 in cusps. Missing direct-motion
+// data stays unresolved: a positive speed alone cannot select a speed class.
+function calculateChartBala(chart, timing, cusps) {
+ const periods = birthPeriods(timing);
+ const ascendant = norm(finite(chart.lagna.longitude, "ascendant"));
+ const bodies = chart.planets;
+ const sun = finite(bodies[0].longitude, "Sun");
+ const moon = finite(bodies[1].longitude, "Moon");
+ const phase = conventionalPaksha(sun, moon).benefic;
+ const paksha = norm(moon - sun) < 180 ? "shukla" : "krishna";
+ const results = {};
+ for (const [index, planet] of week.entries()) {
+  const body = bodies[index];
+  const longitude = norm(finite(body.longitude, planet));
+  const house = body.house ?? 1 + (Math.floor(longitude / 30) - Math.floor(ascendant / 30) + 12) % 12;
+  const declination = declinationData(finite(body.declination, "declination")).declination;
+  const signed = southPlanets.includes(planet) ? -declination : declination;
+  const ayana = Math.max(0, Math.min(1, (24 + signed) / 48));
+  const cheshta = numericalMotion(planet, body, ayana, phase);
+  const facts = {...periods, paksha, benefic: body.benefic};
+  const temporal = kalabala(planet, facts);
+  const parts = {
+   ...temporal.parts,
+   dayNight: Number(temporal.dayNightFavored),
+   paksha: ["Sun", "Mars", "Saturn"].includes(planet) ? 1 - phase : phase,
+   third: Number(planet === "Jupiter" || planet === periods.thirdLord)
+  };
+  const position = sthanabala(planet, {
+   longitude, house, combust: planet === "Sun" ? false : body.combust,
+   vargaDignities: body.vargaDignities
+  }, {neutral: 7.5 / 60, enemy: 3.75 / 60});
+  const strongThird = ["Moon", "Venus"].includes(planet) ? 2 :
+   ["Mercury", "Saturn"].includes(planet) ? 1 : 0;
+  const drekkana = Math.floor(longitude % 30 / 10) === strongThird ? .25 : 0;
+  const values = {
+   kala: sumRupa(parts), cheshta: cheshta.rupa, ayana,
+   sthana: sumRupa({position: position.rupa, drekkana}),
+   uchcha: conventionalUchcha(planet, longitude).rupa,
+   dig: conventionalDig(planet, longitude, cusps).rupa
+  };
+  results[planet] = {
+   ...total(planet, values, {
+    method: "supplementary numerical research model",
+    kala: "IV.1 day/night as 1 or 0, commentary phase and thirds",
+    ayana: "IV.2 polarity, linear 24-degree scale capped at 0 and 1",
+    sthana: "IV.3,7 plus commentary neutral, enemy and decan fractions",
+    cheshta: cheshta.method, uchcha: "linear", dig: "linear"
+   }),
+   values, breakdown: {
+    kala: {parts, paksha, pakshaFavored: temporal.pakshaFavored},
+    cheshta, ayana: {declination, favored: ayanabala(planet, declination).favored},
+    sthana: {house, ...position, drekkana, rupa: values.sthana}
+   }
+  };
+ }
+ return {periods, results, status: "research-only", eligibleForMarriage: false};
+}
+
+const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha,vargaLords,vargaRelations,friendship,conventionalPaksha,conventionalDig,motionData,declinationData,kalabala,cheshtabala,ayanabala,sthanabala,calculateBala,birthPeriods,calculateChartBala});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MarriagePhaladeepikaBala=api;
 })(globalThis);
