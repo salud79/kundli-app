@@ -3770,16 +3770,22 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
   }
 
+  let copyStatusTimer;
   copy.addEventListener('click', async () => {
     const selected = chart;
     hideMenu(true);
     if (!selected) return;
+    clearTimeout(copyStatusTimer);
     status.textContent = '';
     const png = chartPng(selected);
     try {
       if (!navigator.clipboard?.write || typeof ClipboardItem !== 'function') throw new Error('Clipboard unavailable');
       await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
       status.textContent = 'कुंडली चक्र की इमेज कॉपी हो गई।';
+      clearTimeout(copyStatusTimer);
+      copyStatusTimer = setTimeout(() => {
+        if (status.textContent === 'कुंडली चक्र की इमेज कॉपी हो गई।') status.textContent = '';
+      }, 3000);
     } catch {
       try {
         previewUrl = URL.createObjectURL(await png);
