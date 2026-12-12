@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const {intersect,navamsaSign,dashaWindows}=require('./marriage-timing-core.js');
+assert.deepEqual(intersect({start:0,end:5},{start:2,end:7}),{start:2,end:5});
+assert.equal(intersect({start:0,end:2},{start:2,end:4}),null);
+assert.equal(intersect({start:0,end:2},{start:3,end:4}),null);
+assert.throws(()=>intersect({start:2,end:2},{start:0,end:4}),TypeError);
+for(let i=0;i<108;i++) assert.equal(navamsaSign((i+0.5)*360/108),i%12);
+assert.equal(navamsaSign(360),0);
+assert.equal(navamsaSign(-1),11);
+assert.throws(()=>navamsaSign(NaN),TypeError);
+const periods=[{lord:0,start:0,end:10},{lord:1,start:10,end:20}];
+const children=p=>[{lord:p.lord,start:p.start,end:(p.start+p.end)/2},{lord:(p.lord+1)%9,start:(p.start+p.end)/2,end:p.end}];
+assert.deepEqual(dashaWindows(periods,children,{start:3,end:12},2),[{start:3,end:5,lords:[0,0]},{start:5,end:10,lords:[0,1]},{start:10,end:12,lords:[1,1]}]);
+assert.equal(dashaWindows(periods,children,{start:20,end:21},2).length,0);
+assert.equal(dashaWindows(periods,children,{start:0,end:20},6).length,64);
+assert.throws(()=>dashaWindows(periods,children,{start:0,end:20},7),TypeError);
+console.log('119 assertions passed');
