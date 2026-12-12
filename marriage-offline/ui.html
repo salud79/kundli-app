@@ -1,0 +1,81 @@
+<!doctype html><html lang="hi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; connect-src 'none'">
+<title>निखिल ज्योति • विवाह वर्ष परीक्षण · चरण 2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#242940;font:16px/1.55 "Nirmala UI","Segoe UI",sans-serif}header{background:#212943;color:#fff;padding:20px 5%;display:flex;align-items:center;gap:14px}header strong{font-size:22px}header span{margin-left:auto;color:#ead8b3}main{width:min(1110px,92%);margin:32px auto}h1{font-size:32px;margin:0 0 8px}p{margin:6px 0 15px;color:#505971}section{background:white;border:1px solid #dedcd4;border-radius:14px;margin:20px 0;padding:22px}button,select{font:inherit;padding:10px 17px;border-radius:8px;border:1px solid #c7ccda;background:white;color:inherit}button{cursor:pointer;font-weight:600}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #db951f}button.primary{background:#873b20;color:white;border-color:#873b20}input{accent-color:#873b20;width:18px;height:18px}label{display:flex;align-items:center;gap:8px}.bar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.push{margin-left:auto}progress{width:100%;height:14px;accent-color:#177866;margin-top:18px}#status{margin-top:10px}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:11px 14px;text-align:right;white-space:nowrap;border-bottom:1px solid #eee}th{background:#f0efe9;color:#4a5369}td:first-child,th:first-child{text-align:left}tr:hover{background:#fff8e9}.scroll{overflow:auto}h2{margin:0;font-size:21px}small{color:#606a80}summary{cursor:pointer}a{color:#873b20}#status[role=alert]{color:#982319}
+</style><header><strong>☼　निखिल ज्योति</strong><span>ऑफलाइन शोध उपकरण</span></header>
+<main><h1>विवाह काल परीक्षण</h1>
+<p>दर्ज विवाह से 33 नियमों और संयोजनों का मिलान करें। गणना इसी कंप्यूटर पर होती है।</p>
+<section><div class="bar">
+<select id="group" aria-label="कुंडलियाँ"><option value="all">सभी 124 कुंडलियाँ</option><option value="india">14 भारतीय कुंडलियाँ</option><option value="public">100 अन्य कुंडलियाँ</option><option value="dated">10 पूरी विवाह तिथि वाली कुंडलियाँ</option></select>
+<label><input type="checkbox" id="sensitive" checked>जन्म समय ±1, ±2, ±5 मिनट भी जाँचें</label>
+<button class="primary push" id="start">परीक्षण शुरू करें</button><button id="stop" hidden>रोकें</button></div>
+<progress id="progress" value="0" max="124"></progress><div id="status" aria-live="polite">तैयार है। परीक्षण के दौरान यह विंडो खुली रखें।</div></section>
+<section id="output" hidden><div class="bar"><h2>मिलान के परिणाम</h2><select id="offset" aria-label="समय में परिवर्तन"></select><button id="save" class="push primary">Excel रिपोर्ट सहेजें</button></div>
+<p id="counts"></p><div class="scroll"><table><thead><tr><th>नियम</th><th>वर्ष मिलान</th><th>औसत चुने वर्ष</th><th>महीना</th><th>दिन</th><th>चुने गए महीने</th></tr></thead><tbody id="body"></tbody></table></div></section>
+<details open><summary>परिणाम कैसे पढ़ें</summary>
+<p>मुख्य परिणाम वर्ष है। औसत चुने वर्ष जितने अधिक होंगे, सही वर्ष का मिलान उतना आसान होगा। 18वें से 45वें जन्मदिन की अवधि में दोनों छोर के अधूरे कैलेंडर वर्ष भी शामिल हैं। मूल समय पर चुने गए सभी वर्ष Excel की Records शीट में हैं।</p>
+<p>पाराशर 31 और 32 के लिए आयु वर्ष और कैलेंडर वर्ष का कोई भी साझा हिस्सा गिना गया है। नवांश की व्याख्या प्रयोगात्मक है।</p>
+<p>विवाह के वर्ष या महीने में किसी भी दिन योग मिलने पर उस अवधि को सफल गिना जाता है। दिन की गणना केवल पूरी तारीख वाले रिकॉर्ड पर होती है। डैश का अर्थ है कि आँकड़ा उपलब्ध नहीं है।</p>
+<p>“चुने गए महीने” बताता है कि 18वें से 45वें जन्मदिन के बीच मूल जन्म समय पर कितने प्रतिशत महीनों में योग मिला। अधिक महीने चुनने से मिलान बढ़ सकता है। शुक्र की सूक्ष्मदशा और प्राणदशा का कोई भी हिस्सा अवधि में पड़ने पर मिलान गिना जाता है। दैनिक गोचर वाले नियमों के लिए प्रतिदिन एक बार गणना होती है।</p>
+<small>स्रोत · Astro-Databank और प्रकाशित विवाह अभिलेख। Swiss Ephemeris • लाहिड़ी अयनांश, KP के लिए कृष्णमूर्ति। ये शोध परिणाम हैं।</small></details>
+</main><script>
+/*EXCEL*/
+const engine=/*ENGINE*/;
+const el=id=>document.getElementById(id);
+let worker,rows=[],groupName;
+function render(){
+  const shift=Number(el("offset").value);
+  const data=summary(rows).filter(r=>r[1]===shift);
+  const pct=v=>v==null?"—":v+"%";
+  el("output").hidden=!data.length;
+  if(!data.length)return;
+  el("counts").textContent=data[0][2]+" कुंडलियाँ जाँचीं · "+data[0][5]+" में विवाह की पूरी तारीख उपलब्ध है।";
+  el("body").replaceChildren();
+  for(const [name,,n,y,m,dn,d,c,avg] of data){
+    const tr=document.createElement("tr");
+    for(const v of [name,pct(y),avg??"—",pct(m),pct(d),pct(c)]){
+      const td=document.createElement("td");td.textContent=v;tr.append(td);
+    }
+    el("body").append(tr);
+  }
+}
+function finish(message,error=false){
+  worker?.terminate();worker=null;
+  for(const id of ["group","sensitive","start"])el(id).disabled=false;
+  el("stop").hidden=true;
+  el("status").setAttribute("role",error?"alert":"status");
+  el("status").textContent=message;
+  render();
+}
+el("start").onclick=()=>{
+  rows=[];el("output").hidden=true;el("progress").value=0;
+  groupName=el("group").selectedOptions[0].text;
+  const sensitive=el("sensitive").checked;
+  el("offset").replaceChildren(...(sensitive?[0,-1,1,-2,2,-5,5]:[0]).map(i=>new Option(i?(i>0?"+":"")+i+" मिनट":"मूल जन्म समय",i)));
+  for(const id of ["group","sensitive","start"])el(id).disabled=true;
+  el("stop").hidden=false;el("status").textContent="गणना प्रारम्भ हो रही है…";
+  try{
+    const url=URL.createObjectURL(new Blob([engine],{type:"text/javascript"}));
+    worker=new Worker(url);
+    URL.revokeObjectURL(url);
+    worker.onerror=e=>finish("गणना रुकी। Edge या Chrome में खोलें। "+e.message,true);
+    worker.onmessage=({data})=>{
+      if(data.error)return finish("गणना रुकी। "+data.error,true);
+      if(data.done)return finish("परीक्षण पूरा हुआ। Excel रिपोर्ट अब सहेज सकते हैं।");
+      if(data.results){rows.push(...data.results);el("progress").value++;return;}
+      el("progress").max=data.total;
+      el("status").textContent=(data.progress+1)+" / "+data.total+" · "+data.name;
+    };
+    worker.postMessage({group:el("group").value,sensitive});
+  }catch(e){finish(e.message,true)}
+};
+el("offset").onchange=render;
+el("stop").onclick=()=>finish("परीक्षण रोका गया। पूरे हुए रिकॉर्ड की रिपोर्ट सहेज सकते हैं।");
+el("save").onclick=()=>{
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(excel(rows,groupName));
+  link.download="NikhilJyoti-"+new Date().toISOString().slice(0,19).replaceAll(":","-")+".xlsx";
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
+</script></html>
