@@ -142,6 +142,16 @@ function kp(data) {
 // Transit parameters adapted from Astrology and Timing of Marriage, ch. 2.
 // Double transit requires Jupiter and Saturn to activate the same sign among
 // Lagna, seventh, and the natal positions of their lords. No retrograde offset.
+// Cache only Lahiri transits during the audit. KP calls the original
+// ephemeris directly in its own sidereal frame.
+const transitDays = new Map();
+function transitAt(time, id) {
+  if (!transitDays.has(time)) transitDays.set(time, new Map());
+  const day = transitDays.get(time);
+  if (!day.has(id)) day.set(id, page.swissBody(time,id).longitude);
+  return day.get(id);
+}
+
 function evaluate(data) {
   const av = page.avCompute(data);
   const shodhan = page.shodhanCompute(data,av);
@@ -167,7 +177,7 @@ function evaluate(data) {
     const lords = ids.map(i => names[i]);
     const transit = {};
     for (const p of new Set(["Jupiter","Saturn","Venus",ctx.firstLord,ctx.seventhLord])) {
-      transit[p] = page.swissBody(time,page.SWISS_IDS[planets.indexOf(p)]).longitude;
+      transit[p] = transitAt(time,page.SWISS_IDS[planets.indexOf(p)]);
     }
     const guru = sign(transit.Jupiter);
     const saturn = sign(transit.Saturn);
@@ -200,6 +210,10 @@ function audit(row) {
   const [name,birth,tzOffset,latitude,longitude,wedding,zone] = row;
   const [year,month,day,hour,minute] = birth.split(/[-T:]/).map(Number);
   const data = page.calculate({year,month,day,hour,minute,tzOffset,latitude,longitude});
+  const errors = [data.sun,data.moon,data.lagna].map((body,i) =>
+    Math.abs((body.longitude + data.ayanamsa - row[7][i] + 540) % 360 - 180));
+  const maxError = Math.max(...errors);
+  assert.ok(maxError < .12, name + " chart mismatch: " + maxError);
   const at = evaluate(data);
   assert.ok(Math.abs(page.swissBody(data.birthJd,0).longitude - data.sun.longitude) < 1e-7,
     "KP must restore the page's sidereal mode");
@@ -212,14 +226,16 @@ function audit(row) {
     const date = new Date(ms).toISOString().slice(0,10);
     const key = date.slice(0,7);
     months.add(key);
-    const [a,b] = calendar.day(date);
-    const result = at((a+b)/2);
+    // Only the month is known for the independent cohort. Sample at
+    // 12:00 UTC to avoid assuming the wedding took place at birthplace.
+    const time = zone === "UTC" ? ms / 86400000 + 2440588 : calendar.day(date).reduce((a,b) => (a+b)/2);
+    const result = at(time);
     for (const [method,matched] of Object.entries(result)) {
       found[method] ??= new Set();
       if (matched) found[method].add(key);
     }
   }
-  return {name, count:months.size, found, wedding:wedding.slice(0,7)};
+  return {name, maxError, count:months.size, found, wedding:wedding.slice(0,7)};
 }
 
 async function main() {
@@ -237,4 +253,5 @@ async function main() {
   });
   console.log(JSON.stringify(summary));
 }
-main().catch(error => {console.error(error);process.exitCode=1;});
+module.exports = {audit};
+if (require.main === module) main().catch(error => {console.error(error);process.exitCode=1;});
