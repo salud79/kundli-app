@@ -1,5 +1,5 @@
 const cachePrefix = 'nikhil-kundli-' + self.registration.scope + '-';
-const cacheName = cachePrefix + '46fa6bef53d819b2';
+const cacheName = cachePrefix + '53ac46052cf578f2';
 const shell = new URL('index.html', self.registration.scope).href;
 const runtime = new URL('swiss-08fb05f6c708.js', self.registration.scope).href;
 
