@@ -7,11 +7,13 @@ const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 require("./swiss-08fb05f6c708.js");
 global.MarriagePhaladeepikaBala = require("./marriage-phaladeepika-bala.js");
 require("./marriage-chart-bala.js");
-const source = html.slice(html.indexOf("var DEG ="), html.indexOf("var HOUSES =")) +
+const source = html.slice(html.indexOf("var AV_ORDER ="), html.indexOf("function avSvg(")) +
+  html.slice(html.indexOf("const RASHI_FACTORS ="), html.indexOf("function workbookTable(")) +
+   html.slice(html.indexOf("var DEG ="), html.indexOf("var HOUSES =")) +
   html.match(/const YOGAS = .*/)[0] + "\n" +
   html.slice(html.indexOf("function karana("), html.indexOf("function birthChartSvg("));
 const page = vm.runInThisContext("(() => {" + source +
-  "return {startSwiss, calculate, swissBody, SWISS_IDS, jdStamp, get swiss(){return swiss}};})()");
+  "return {avCompute, shodhanCompute, dasha, dashaChildren, startSwiss, calculate, swissBody, SWISS_IDS, jdStamp, get swiss(){return swiss}};})()");
 
 // Retrospective audit of e9e024e. Run with node marriage-validation.cjs.
 // Sources: Astro-Databank, birth data and tropical Sun/Moon/Ascendant.
@@ -183,4 +185,5 @@ async function main() {
   const previous = await audit(earlierCases);
   summarize([...primary,...previous]);
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {page, cases, earlierCases, localCalendar, jd, planets, rulers};
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
