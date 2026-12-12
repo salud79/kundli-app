@@ -162,7 +162,8 @@ body{background:#fff2f7}
 .dasha-table button{font:inherit;padding:4px 5px;border-radius:6px;color:inherit;background:transparent;text-align:start}
 .dasha-table button:hover,.dasha-table button:focus-visible{text-decoration:underline}
 .dasha-table .dasha-current td{background:#f9dbe9;font-weight:700}
-@media(max-width:760px){.dasha-layout{grid-template-columns:minmax(0,1fr)}}
+.dasha-selected-detail{display:none}
+@media(max-width:760px){.dasha-layout{grid-template-columns:minmax(0,1fr)} #dashaFields select{min-width:0;max-width:100%} .dasha-selected-detail{display:block;font-size:.8rem;line-height:1.5;overflow-wrap:anywhere;color:var(--muted);margin-top:5px}}
 .homecards{background:transparent;border:0;padding:0;gap:18px}
 .homecards a{position:relative;border:1px solid #edb9d2;border-radius:19px;background:#ffe0ee;box-shadow:0 8px 20px #64204012}
 .homecards a:nth-child(2){background:#f5e4ff;border-color:#e1c5ef}
@@ -749,16 +750,28 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       visible.forEach((p, i) => {
         const text = DASHA_LORDS[p.lord] + ' · ' + jdStamp(Math.max(p.start, data.birthJd)) +
           ' — ' + jdStamp(Math.min(p.end, timing.cutoff));
-        select.add(new Option(text, i, false, preferCurrent && p.start === timing.active[index]?.start));
+        select.add(new Option(text, String(i)));
       });
       field.append(label, select);
+      const detail = document.createElement('div');
+      detail.className = 'dasha-selected-detail';
+      detail.id = select.id + '-detail';
+      select.setAttribute('aria-describedby', detail.id);
+      field.append(detail);
       fields.append(field);
-      function next(current) {
+      const currentIndex = preferCurrent ? visible.findIndex(p => p.start === timing.active[index]?.start) : -1;
+      const initialIndex = currentIndex >= 0 ? currentIndex : 0;
+      // Set selection explicitly after insertion, including when the panel is hidden.
+      select.selectedIndex = visible.length ? initialIndex : -1;
+      function next(selectedIndex, current) {
         while (field.nextElementSibling) field.nextElementSibling.remove();
-        level(index + 1, dashaChildren(visible[select.selectedIndex]), current);
+        const selected = visible[selectedIndex];
+        detail.textContent = selected ? 'आरंभ: ' + jdStamp(Math.max(selected.start, data.birthJd)) +
+          ' | समाप्ति: ' + jdStamp(Math.min(selected.end, timing.cutoff)) + ' (UTC)' : '';
+        if (selected) level(index + 1, dashaChildren(selected), current);
       }
-      select.addEventListener('change', () => next(false));
-      next(preferCurrent);
+      select.addEventListener('change', () => next(select.selectedIndex, false));
+      next(initialIndex, preferCurrent && currentIndex >= 0);
     }
     level(0, timing.periods, true);
     box.querySelectorAll('[data-dasha-period]').forEach(button => {
