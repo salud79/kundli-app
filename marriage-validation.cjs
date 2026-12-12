@@ -44,20 +44,56 @@ const cases = [
   // https://clintonhousemuseum.org/announcement/october-1975/
   ["B. Clinton","1946-08-19T08:51",-6,33+40/60,-93-35/60,"1975-10-11","America/Chicago",[146,50.3,185.517]]
 ];
+// Keep the two earlier development cases separate from the eight-case audit.
+const earlierCases = [
+  // https://alabe.com/chartservice/BarackObama-YearlyTrans%26Progs-DB.pdf
+  // https://www.obama.org/stories/five-lessons-about-love-from-president-and-mrs-obama/
+  ["Obama","1961-08-04T19:24",-10,21.3,-157.86667,"1992-10-03","America/Chicago",[132.548,63.358,318.066]],
+  // https://www.drstandley.com/pdf/Princess_Diana_of_Wales_Natal_Chart.pdf
+  // https://www.royal.uk/diana-princess-wales
+  ["Diana","1961-07-01T19:45",1,52.83333,.5,"1981-07-29","Europe/London",[99.65,325,258.4]]
+];
 const jd = milliseconds => milliseconds / 86400000 + 2440587.5;
 const planets = ["Sun","Moon","Mars","Mercury","Jupiter","Venus","Saturn"];
 const rulers = [2,5,3,1,0,3,5,2,4,6,6,4];
 const jupiter = time => page.swissBody(time, 5).longitude;
 
-function localDay(date, timeZone) {
-  const utc = Date.parse(date);
+function localCalendar(timeZone) {
   const formatter = new Intl.DateTimeFormat("en-US", {timeZone, timeZoneName:"longOffset"});
   function midnight(time) {
     const offset = formatter.formatToParts(time).find(p => p.type === "timeZoneName").value;
     const zone = offset === "GMT" ? "Z" : offset.slice(3);
     return jd(Date.parse(new Date(time).toISOString().slice(0,10) + "T00:00" + zone));
   }
-  return [midnight(utc), midnight(utc + 86400000)];
+  return {
+    day(date) {
+      const utc = Date.parse(date);
+      return [midnight(utc), midnight(utc + 86400000)];
+    },
+    month(year, month) {
+      return [midnight(Date.UTC(year, month - 1, 1)), midnight(Date.UTC(year, month, 1))];
+    }
+  };
+}
+
+// Count a month once even if multiple intervals touch it. Clip the two
+// partial birthday months so that both coverage measures use identical ages.
+function monthlyAudit(calendar, date, intervals, from, to) {
+  const [year, month] = date.split("-").map(Number);
+  const overlaps = (a,b) => intervals.some(w => w.start < b && a < w.end);
+  const monthHit = overlaps(...calendar.month(year, month));
+  const firstYear = new Date((from - 2440587.5) * 86400000).getUTCFullYear();
+  let months = 0, coveredDays = 0;
+  for (let index = 0; ; index++) {
+    const [a,b] = calendar.month(firstYear, index);
+    if (a >= to) break;
+    const start = Math.max(a, from), end = Math.min(b, to);
+    if (start < end && overlaps(start, end)) {
+      months++;
+      coveredDays += end - start;
+    }
+  }
+  return {monthHit, months, monthlyCoverage:coveredDays / (to - from)};
 }
 
 // Independent event-date check. Reconstruct Vimshottari from the lunar
@@ -84,14 +120,14 @@ function direct(data, report, time) {
   return {lord:order[i], dasha, transit};
 }
 
-async function audit() {
-  await page.startSwiss();
+async function audit(sample) {
   const rows = [];
-  for (const [name, birth, tzOffset, latitude, longitude, date, zone, reference] of cases) {
+  for (const [name, birth, tzOffset, latitude, longitude, date, zone, reference] of sample) {
     const [year,month,day,hour,minute] = birth.split(/[-T:]/).map(Number);
     const input = {year,month,day,hour,minute,tzOffset,latitude,longitude};
     const data = page.calculate(input);
-    const [start,end] = localDay(date, zone);
+    const calendar = localCalendar(zone);
+    const [start,end] = calendar.day(date);
     const noon = (start + end) / 2;
     const birthday = age => jd(Date.UTC(year+age,month-1,day,hour,minute)-tzOffset*3600000);
     const from = birthday(18), to = birthday(45);
@@ -118,10 +154,33 @@ async function audit() {
       const test = direct(shifted,strengths,noon);
       return Number(test.dasha && test.transit);
     });
-    rows.push({name,date,hit,...check,coverage, error, sensitivity:sensitivity.join("/")});
+    const monthly = monthlyAudit(calendar, date, intervals, from, to);
+    assert.ok(!hit || monthly.monthHit);
+    assert.ok(monthly.monthlyCoverage >= coverage - 1e-10);
+    rows.push({name,date,hit,...monthly,...check,coverage,error,sensitivity:sensitivity.join("/")});
   }
   console.table(rows);
-  console.log("Hits",rows.filter(row => row.hit).length,"of",rows.length,
-    "Mean time coverage",rows.reduce((sum,row) => sum+row.coverage,0)/rows.length);
+  return rows;
 }
-audit().catch(error => { console.error(error); process.exitCode = 1; });
+
+function summarize(rows) {
+  const mean = key => rows.reduce((sum,row) => sum + Number(row[key]),0) / rows.length;
+  console.log({sample:rows.length, dayRate:mean("hit"), monthRate:mean("monthHit"),
+    rawCoverage:mean("coverage"), monthCoverage:mean("monthlyCoverage")});
+}
+
+async function main() {
+  const calendar = localCalendar("Europe/London");
+  const [a,b] = calendar.month(2024,2);
+  assert.equal(b-a,29);
+  assert.equal(monthlyAudit(calendar,"2024-02-01",[{start:b,end:b+1}],a,b).monthHit,false);
+  const sample = monthlyAudit(calendar,"2024-02-01",[{start:b-1,end:b},{start:a+2,end:a+3}],a,b);
+  assert.equal(sample.monthHit,true);
+  assert.equal(sample.months,1);
+  await page.startSwiss();
+  const primary = await audit(cases);
+  summarize(primary);
+  const previous = await audit(earlierCases);
+  summarize([...primary,...previous]);
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
