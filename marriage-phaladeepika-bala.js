@@ -44,6 +44,27 @@ function conventionalUchcha(planet,longitude){
  return {rupa:1-Math.abs(d)/180,method:"conventional-linear",classicalFormulaVerified:false};
 }
 
-const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha});
+
+const norm=x=>((x%360)+360)%360;
+function angularDistance(a,b){if(!Number.isFinite(a)||!Number.isFinite(b))throw new TypeError("Finite angles required");return Math.abs(norm(a-b+180)-180);}
+const rulers=["Mars","Venus","Mercury","Moon","Sun","Mercury","Venus","Mars","Jupiter","Saturn","Saturn","Jupiter"];
+// III.4: lord-based divisions; hora and trimsamsa are not harmonic charts.
+function vargaLords(longitude){
+ if(!Number.isFinite(longitude))throw new TypeError("Finite longitude required");
+ const l=norm(longitude),s=Math.floor(l/30),d=l-s*30,odd=s%2===0;
+ const segments=odd?[[5,"Mars"],[10,"Saturn"],[18,"Jupiter"],[25,"Mercury"],[30,"Venus"]]:[[5,"Venus"],[12,"Mercury"],[20,"Jupiter"],[25,"Saturn"],[30,"Mars"]];
+ return {D1:rulers[s],D2:(d<15)===odd?"Sun":"Moon",D3:rulers[(s+4*Math.floor(d/10))%12],D9:rulers[Math.floor(norm(l*9)/30)],D12:rulers[(s+Math.floor(d/2.5))%12],D30:segments.find(([end])=>d<end)[1]};
+}
+const friends={Sun:["Moon","Mars","Jupiter"],Moon:["Sun","Mercury"],Mars:["Sun","Moon","Jupiter"],Mercury:["Sun","Venus"],Jupiter:["Sun","Moon","Mars"],Venus:["Mercury","Saturn"],Saturn:["Mercury","Venus"]};
+const neutral={Sun:["Mercury"],Moon:["Mars","Jupiter","Venus","Saturn"],Mars:["Venus","Saturn"],Mercury:["Mars","Jupiter","Saturn"],Jupiter:["Saturn"],Venus:["Mars","Jupiter"],Saturn:["Jupiter"]};
+function friendship(planet,lord){if(!Object.hasOwn(friends,planet)||!Object.hasOwn(friends,lord))throw new RangeError("Unknown planet");return planet===lord?"own":friends[planet].includes(lord)?"friend":neutral[planet].includes(lord)?"neutral":"enemy";}
+function vargaRelations(planet,longitude){return Object.fromEntries(Object.entries(vargaLords(longitude)).map(([k,lord])=>[k,{lord,relation:friendship(planet,lord)}]));}
+// Conventional numerical models kept separate from the source's qualitative rules.
+function conventionalPaksha(sun,moon){const rupa=angularDistance(sun,moon)/180;return {benefic:rupa,malefic:1-rupa,method:"conventional-linear",classicalFormulaVerified:false};}
+function conventionalDig(planet,longitude,cusps){if(!Object.hasOwn(directionHouse,planet))throw new RangeError("Unknown planet");const target=cusps?.[directionHouse[planet]];return {rupa:1-angularDistance(longitude,target)/180,method:"conventional-linear",classicalFormulaVerified:false};}
+function motionData(speed){if(!Number.isFinite(speed))throw new TypeError("Degrees/day required");return {speed,retrograde:speed<0,stationary:speed===0,cheshtaRupa:null};}
+function declinationData(declination){if(!Number.isFinite(declination)||Math.abs(declination)>90)throw new RangeError("Invalid declination");return {declination,hemisphere:declination>0?"north":declination<0?"south":"equator",ayanaRupa:null};}
+
+const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha,vargaLords,vargaRelations,friendship,conventionalPaksha,conventionalDig,motionData,declinationData});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MarriagePhaladeepikaBala=api;
 })(globalThis);
