@@ -152,7 +152,7 @@ function transitAt(time, id) {
   return day.get(id);
 }
 
-function evaluate(data) {
+function evaluate(data, compareReadings = false) {
   const av = page.avCompute(data);
   const shodhan = page.shodhanCompute(data,av);
   const pinda = strength.readStrength(av,shodhan).Venus.shodhyaPinda;
@@ -193,7 +193,16 @@ function evaluate(data) {
     const kpMatch = kpAt(time);
     const classical = x12 || x13[0] || x14[0];
     const avMatch = avStar || avSign || avLord;
+    // Jataka Parijata XIV.29. Keep the conflicting Sanskrit (8) and
+    // English (9) bhukti readings separate; neither enters the joint rule.
+    const asc = data.lagna.signIndex;
+    const tenth = ids[0] === rulers[wrap(asc + 9)];
+    const variants = compareReadings ? {
+      JP_10_8: tenth && ids[1] === rulers[wrap(asc + 7)],
+      JP_10_9: tenth && ids[1] === rulers[wrap(asc + 8)]
+    } : {};
     return {
+      ...variants,
       X12:x12, X13_MD:x13[0], X13_AD:x13[1], X13_PD:x13[2],
       X14_MD:x14[0], X14_AD:x14[1], X14_PD:x14[2],
       AV_star:avStar, AV_sign:avSign, AV_lord:avLord, AV_any:avMatch,
@@ -206,7 +215,7 @@ function evaluate(data) {
   };
 }
 
-function audit(row) {
+function audit(row, options = {}) {
   const [name,birth,tzOffset,latitude,longitude,wedding,zone] = row;
   const [year,month,day,hour,minute] = birth.split(/[-T:]/).map(Number);
   const data = page.calculate({year,month,day,hour,minute,tzOffset,latitude,longitude});
@@ -214,7 +223,7 @@ function audit(row) {
     Math.abs((body.longitude + data.ayanamsa - row[7][i] + 540) % 360 - 180));
   const maxError = Math.max(...errors);
   assert.ok(maxError < .12, name + " chart mismatch: " + maxError);
-  const at = evaluate(data);
+  const at = evaluate(data, options.compareReadings === true);
   assert.ok(Math.abs(page.swissBody(data.birthJd,0).longitude - data.sun.longitude) < 1e-7,
     "KP must restore the page's sidereal mode");
   const calendar = localCalendar(zone);
