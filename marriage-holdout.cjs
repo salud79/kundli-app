@@ -1,9 +1,11 @@
-// Run from the repository with node marriage-holdout.cjs
+// Run from the repository with node marriage-holdout.cjs [--india]
 // Row fields: name, local birth, offset hours, latitude, longitude, first
 // wedding YYYY-MM, sample zone, tropical Sun/Moon/Asc, Rodden rating,
 // Astro-Databank birth source and separate wedding reference.
 const assert = require("node:assert/strict");
-const sample = require("./marriage-holdout.json");
+const india = process.argv.includes("--india");
+const original = require("./marriage-holdout.json");
+const sample = india ? require("./marriage-india.json") : original;
 const {page,cases,earlierCases} = require("./marriage-validation.cjs");
 const {audit} = require("./marriage-methods.cjs");
 
@@ -16,8 +18,8 @@ function monthKey(value) {
   return Math.floor(value / 12) + "-" + String(value % 12 + 1).padStart(2,"0");
 }
 
-// Compare each chart with each of the other 99 ages at first marriage.
-// This is a descriptive control, not 9,900 independent observations.
+// Compare each chart with each of the other ages at first marriage.
+// This is a descriptive control, not independent observations.
 function controls(rows, method) {
   const births = sample.map(r => monthNumber(r[1]));
   const ages = rows.map((r,i) => monthNumber(r.wedding) - births[i]);
@@ -31,18 +33,19 @@ function controls(rows, method) {
 }
 
 async function main() {
-  assert.equal(sample.length,100);
+  assert.equal(sample.length,india ? 14 : 100);
   const births = new Set([...cases,...earlierCases].map(row => row[1]));
+  if (india) original.forEach(row => births.add(row[1]));
   for (const [name,birth,,,,month,zone,,rating,birthSource,weddingSource] of sample) {
     assert.ok(!births.has(birth),name);
     births.add(birth);
-    assert.ok(["A","AA"].includes(rating) && zone === "UTC");
+    assert.ok(["A","AA"].includes(rating) && zone === (india ? "Asia/Kolkata" : "UTC"));
     assert.ok(month >= String(+birth.slice(0,4)+18) + birth.slice(4,7));
     assert.ok(month < String(+birth.slice(0,4)+45) + birth.slice(4,7));
     assert.ok(new URL(birthSource).hostname !== new URL(weddingSource).hostname);
   }
   await page.startSwiss();
-  const rows = sample.map(audit);
+  const rows = sample.map(row => audit(row, {compareReadings:india}));
   console.log("Max chart deviation",Math.max(...rows.map(r=>r.maxError)));
   const stats = Object.keys(rows[0].found).map(method => {
     const hits = rows.filter(row => row.found[method].has(row.wedding));
