@@ -493,6 +493,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   /* ---------------- ऑफ़लाइन शहर सूची (इंटरनेट न मिले तो) ----------------
      [हिन्दी, अंग्रेज़ी, राज्य/देश, अक्षांश, रेखांश, GMT+] */
   var CITIES = [
+    ['बलिया','Ballia','उत्तर प्रदेश',25.75666,84.14880,5.5,'Ballia, Uttar Pradesh, India',['Balia','Balia, Uttar Pradesh','Ballia, Uttar Pradesh','बलिया, उत्तर प्रदेश']],
+    ['बलिया','Ballia','बिहार',25.42139,86.31445,5.5,'Ballia, Begusarai, Bihar, India',['Balia','Balia, Bihar','Ballia, Bihar','बलिया, बिहार']],
     ['अलीगढ़','Aligarh','उत्तर प्रदेश',27.88145,78.07464,5.5,'Aligarh, Uttar Pradesh, India'],
     ['दिल्ली','Delhi','भारत',28.6139,77.209,5.5],
     ['मुंबई','Mumbai','महाराष्ट्र',19.076,72.8777,5.5],
@@ -1533,7 +1535,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     var q = squash(text), out = [];
     for (var i = 0; i < CITIES.length && out.length < 6; i++) {
       var c = CITIES[i];
-      if (squash(c[0]).startsWith(q) || squash(c[1]).startsWith(q) || cityKey(c[6]) === cityKey(text)) {
+      if (squash(c[0]).startsWith(q) || squash(c[1]).startsWith(q) || cityKey(c[6]) === cityKey(text) ||
+          c[7]?.some(alias => cityKey(alias) === cityKey(text))) {
         out.push({ label: c[6] || c[0] + ' · ' + c[2], hi: c[0], lat: c[3], lng: c[4], tz: c[5], tzName: cityZone(c[1]) });
       }
     }
@@ -1669,10 +1672,11 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if (chosen && cityKey(chosen.label) === cityKey(typed)) return chosen;
 
     const key = cityKey(typed);
-    const offline = CITIES.find(city => [city[0], city[1], city[0] + ' · ' + city[2], city[6]]
+    const offline = CITIES.filter(city => [city[0], city[1], city[0] + ' · ' + city[2], city[6], ...(city[7] || [])]
       .some(label => cityKey(label) === key));
-    if (offline) {
-      const [hi, name, area, lat, lng, tz, label] = offline;
+    if (offline.length > 1) return null;
+    if (offline.length === 1) {
+      const [hi, name, area, lat, lng, tz, label] = offline[0];
       return {hi, label: label || hi + ' · ' + area, lat, lng, tz, tzName: cityZone(name)};
     }
 
