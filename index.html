@@ -452,6 +452,8 @@ body{background:#fff2f7}
   <div id="matchOutput" aria-live="polite"></div>
 </section>
 </div>
+<script defer src="./marriage-phaladeepika-bala.js"></script>
+<script defer src="./marriage-chart-bala.js"></script>
 <script>
 globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     return new Promise((resolve,reject) => {
@@ -1779,6 +1781,9 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         '<th scope="col">समाप्ति</th><th scope="col">महादशा / अंतर्दशा</th><th scope="col">लागू योग</th>' +
         '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>'
         : '<p>इन दो दशा नियमों से कोई अवधि नहीं मिली।</p>');
+
+    globalThis.MarriageChartBala?.mount($('marriageAnalysisBox'), data, swiss, SWISS_IDS,
+      jd => swissBody(jd, SWISS_IDS[4]).longitude, jdStamp);
 
     const inTenth = data.planets.filter(planet => planet.signIndex === career.tenthSign);
     $('careerAnalysisBox').innerHTML = '<h3>आजीविका विश्लेषण</h3>' +
