@@ -1,6 +1,6 @@
 /* Phaladeepika IV.1-24: research-only, explicit input units (rupa).
 Source: https://sanskritdocuments.org/doc_z_misc_sociology_astrology/phaladIpika.html
-No invented interpolation or substitution of Parashari components. */
+Numerical weights for qualitative rules must be supplied explicitly. */
 (function(root){
 "use strict";
 const minimum=Object.freeze({Sun:6.5,Moon:6,Mars:5,Mercury:7,Jupiter:6.5,Venus:5.5,Saturn:5});
@@ -65,6 +65,140 @@ function conventionalDig(planet,longitude,cusps){if(!Object.hasOwn(directionHous
 function motionData(speed){if(!Number.isFinite(speed))throw new TypeError("Degrees/day required");return {speed,retrograde:speed<0,stationary:speed===0,cheshtaRupa:null};}
 function declinationData(declination){if(!Number.isFinite(declination)||Math.abs(declination)>90)throw new RangeError("Invalid declination");return {declination,hemisphere:declination>0?"north":declination<0?"south":"equator",ayanaRupa:null};}
 
-const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha,vargaLords,vargaRelations,friendship,conventionalPaksha,conventionalDig,motionData,declinationData});
+// IV.1–3, 7, 10: exact fractions and textual conditions are reported separately
+// from caller-selected numerical weights. All weights and results are in rupa.
+function sumRupa(parts) {
+ const values = Object.values(parts);
+ return values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) : null;
+}
+
+function configuredRupa(value) {
+ if (value == null) return null;
+ if (!Number.isFinite(value) || value < 0 || value > 1) {
+  throw new RangeError("Configured strength must be between 0 and 1 rupa");
+ }
+ return value;
+}
+
+function conditionRupa(favored, weights) {
+ if (favored === null) return null;
+ return configuredRupa(favored ? weights?.favored : weights?.unfavored);
+}
+
+function checkPlanet(planet) {
+ if (!Object.hasOwn(minimum, planet)) throw new RangeError("Seven classical planets only");
+}
+
+// IV.1 and II.27. Moon and Mercury require their chart-specific classification.
+function kalabala(planet, input = {}, weights = {}) {
+ const {temporal, temporalLordParts} = conditions(planet, input);
+ const {paksha, benefic} = input;
+ const isBenefic = ["Moon", "Mercury"].includes(planet)
+  ? (typeof benefic === "boolean" ? benefic : null)
+  : ["Jupiter", "Venus"].includes(planet);
+ const pakshaFavored = isBenefic === null || !["shukla", "krishna"].includes(paksha)
+  ? null : isBenefic === (paksha === "shukla");
+ const parts = {
+  dayNight: conditionRupa(temporal, weights.dayNight),
+  paksha: conditionRupa(pakshaFavored, weights.paksha),
+  ...temporalLordParts
+ };
+ return {rupa: sumRupa(parts), parts, dayNightFavored: temporal, pakshaFavored, source: "IV.1"};
+}
+
+// IV.2, 4–5. solarAyana describes the Sun's course, independently of
+// whether the Sun's declination is north or south of the equator.
+function cheshtabala(planet, input = {}, weights) {
+ checkPlanet(planet);
+ const {fullMoon, solarAyana, speed} = input;
+ const {motion: favored} = conditions(planet, {
+  fullMoon,
+  ayana: solarAyana,
+  retrograde: Number.isFinite(speed) ? motionData(speed).retrograde : input.retrograde
+ });
+ return {rupa: conditionRupa(favored, weights), favored, source: "IV.2, 4–5"};
+}
+
+// IV.2. Declination is signed equatorial declination in degrees.
+function ayanabala(planet, declination, weights) {
+ checkPlanet(planet);
+ const hemisphere = declination == null ? null : declinationData(declination).hemisphere;
+ const {ayanaFavored: favored} = conditions(planet, {ayana: hemisphere});
+ return {rupa: conditionRupa(favored, weights), favored, hemisphere, source: "IV.2"};
+}
+
+// I.6–7 and IV.7. Degree ranges are half-open, except that the exact
+// exaltation degree takes precedence at the Moon and Mercury boundaries.
+const moolatrikona = Object.freeze({
+ Sun: [120, 140], Moon: [33, 60], Mars: [0, 12], Mercury: [165, 170],
+ Jupiter: [240, 250], Venus: [180, 185], Saturn: [300, 320]
+});
+
+function rasiDignity(planet, longitude, relation) {
+ const position = norm(longitude);
+ const sign = Math.floor(position / 30);
+ const peak = exaltation[planet];
+ const [start, end] = moolatrikona[planet];
+ if (sign === Math.floor(norm(peak + 180) / 30)) return "debilitated";
+ if (position !== peak && position >= start && position < end) return "moolatrikona";
+ if (sign === Math.floor(peak / 30)) return "exalted";
+ return relation;
+}
+
+// IV.3, 7, 10. D2 and D30 are lord-based. Optional dignity overrides
+// let the caller supply its own divisional dignity conventions for D2–D30.
+// IV.8's alternative angular ranking and IV.3's qualitative sign-third
+// preference are outside this house-plus-varga aggregation.
+function sthanabala(planet, input = {}, weights = {}) {
+ checkPlanet(planet);
+ const {longitude, house, combust, vargaDignities} = input;
+ const houseRupa = house == null ? null : houseStrength(house);
+ const vargas = longitude == null ? {} : vargaRelations(planet, longitude);
+ const parts = Object.fromEntries(Object.entries(vargas).map(([key, entry]) => {
+  const kind = key === "D1"
+   ? rasiDignity(planet, longitude, entry.relation)
+   : vargaDignities?.[key] ?? entry.relation;
+  if (dignity(kind) === null && !["neutral", "enemy"].includes(kind)) {
+   throw new RangeError("Unknown varga dignity: " + kind);
+  }
+  const rupa = combust === true ? 0 : combust === false
+   ? dignity(kind) ?? configuredRupa(weights[kind])
+   : null;
+  return [key, {...entry, dignity: kind, rupa}];
+ }));
+ const vargaRupa = longitude == null ? null : sumRupa(
+  Object.fromEntries(Object.entries(parts).map(([key, entry]) => [key, entry.rupa]))
+ );
+ return {
+  rupa: sumRupa({houseRupa, vargaRupa}),
+  houseRupa,
+  vargaRupa,
+  vargas: parts,
+  source: "IV.3, 7, 10",
+  method: "additive-house-plus-six-vargas"
+ };
+}
+
+// The caller provides chart facts (including the four period lords), plus
+// uchchaRupa and digRupa. Optional weights are grouped as kala.dayNight,
+// kala.paksha, cheshta and ayana ({favored, unfavored}), and sthana
+// ({neutral, enemy}). An unavailable fact or weight yields a null component.
+// Source cross-check: Sastri, Phaladeepika, 2nd ed. (1950), scan pp. 70–73.
+function calculateBala(planet, input = {}, weights = {}) {
+ const kala = kalabala(planet, input, weights.kala);
+ const cheshta = cheshtabala(planet, input, weights.cheshta);
+ const ayana = ayanabala(planet, input.declination, weights.ayana);
+ const sthana = sthanabala(planet, input, weights.sthana);
+ const evaluation = total(planet, {
+  kala: kala.rupa, cheshta: cheshta.rupa, ayana: ayana.rupa, sthana: sthana.rupa,
+  uchcha: input.uchchaRupa, dig: input.digRupa
+ }, {
+  source: "Phaladeepika IV.1–7, 10, 22–23",
+  method: "textual-rules-with-explicit-numerical-weights"
+ });
+ return {...evaluation, breakdown: {kala, cheshta, ayana, sthana}};
+}
+
+const api=Object.freeze({minimum,components,audit,dignity,houseStrength,total,compare,conditions,conventionalUchcha,vargaLords,vargaRelations,friendship,conventionalPaksha,conventionalDig,motionData,declinationData,kalabala,cheshtabala,ayanabala,sthanabala,calculateBala});
 if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.MarriagePhaladeepikaBala=api;
 })(globalThis);
