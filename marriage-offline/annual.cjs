@@ -68,14 +68,23 @@ function annual([birth,tzOffset,latitude,longitude],shift){
   const dt=new Date(Date.parse(birth+"Z")+shift*60000);
   const year=dt.getUTCFullYear(),month=dt.getUTCMonth()+1,day=dt.getUTCDate();
   const data=page.calculate({year,month,day,hour:dt.getUTCHours(),minute:dt.getUTCMinutes(),tzOffset,latitude,longitude});
-  const at=evaluate(data,true,true),days=new Map();
+  const at=evaluate(data,true,true),variants=["all","noPhala","noTransit","noAV","noChara","noKP","fourPlus","threePlus"];
+  const counts=variants.map(()=>new Map());
   const end=Date.UTC(year+45,month-1,day);
   for(let d=Date.UTC(year+18,month-1,day);d<end;d+=86400000){
-    if(!at(d/86400000+2440588-tzOffset/24).joint)continue;
+    const r=at(d/86400000+2440588-tzOffset/24);
+    const flags=[r.Phala_any,r.double,r.AV_any,r.jaimini,r.KP];
+    const n=flags.filter(Boolean).length;
+    if((n===5)!==r.joint)throw Error("joint mismatch");
+    if(n<3)continue;
     const y=new Date(d).getUTCFullYear();
-    days.set(y,(days.get(y)||0)+1);
+    const matches=[r.joint,...flags.map(f=>n-Number(f)===4),n>=4,n>=3];
+    matches.forEach((match,i)=>{
+      if(match)counts[i].set(y,(counts[i].get(y)||0)+1);
+    });
   }
-  return {picks:shortlist(days),active:days.size};
+  const comparisons=counts.map((days,i)=>({method:variants[i],picks:shortlist(days),active:days.size}));
+  return {...comparisons[0],comparisons};
 }
 globalThis.onmessage=async ({data})=>{
   try{
@@ -85,7 +94,7 @@ globalThis.onmessage=async ({data})=>{
   }catch(e){postMessage({error:e.message})}
 };
 `;
-if(process.argv.includes("--build")){
+if(require.main!==module){module.exports={code,fresh}}else if(process.argv.includes("--build")){
  const html=read("annual.html").replace("/*SOURCE*/",()=>JSON.stringify(code).replaceAll("<","\\u003c"));
  fs.writeFileSync("Annual.html",html);
 }else{
