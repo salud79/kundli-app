@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{background:#f4f1ea;color:#192844;font:17px/1.6 "Nirmala UI",sans-serif;margin:0}main{max-width:820px;margin:auto;padding:32px 16px}header{color:#99532a;font-weight:bold}h1{margin:10px 0}form,section{padding:22px;border-radius:16px;background:white;margin:18px 0}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:18px}input,button{display:block;width:100%;font:inherit;border:1px solid #cdcfd5;border-radius:8px;padding:9px;background:white;color:inherit}button{align-self:end;background:#193b47;color:white;cursor:pointer}button:disabled{opacity:.6}td,th{text-align:left;padding:8px;border-bottom:1px solid #dfdfdf}table{width:100%}strong{color:#923416}small{display:block}
 </style><main><header>निखिल ज्योति　/　ऑफलाइन शोध</header>
-<h1>विवाह वर्ष परीक्षण</h1><strong>छह नए उदाहरणों में किसी का भी पहला विवाह वर्ष नहीं मिला। इसे भविष्यवाणी के लिए इस्तेमाल न करें।</strong>
+<h1>विवाह वर्ष परीक्षण</h1><strong>आठ शोध विकल्पों की तुलना करें। इनसे विवाह वर्ष की विश्वसनीय भविष्यवाणी प्रमाणित नहीं हुई है।</strong>
 <form id="form">
 <label>जन्म तिथि<input type="date" id="dob" min="1800-01-01" max="2100-12-31" required></label>
 <label>स्थानीय जन्म समय<input type="time" id="clock" required></label>
@@ -12,19 +12,37 @@
 <label>देशांतर · पूर्व धनात्मक<input type="number" min="-180" max="180" step="any" id="lon" required></label>
 <label>दर्ज विवाह वर्ष (वैकल्पिक)<input id="events" placeholder="पहला वर्ष, अगला वर्ष" pattern="[0-9]{4}(, *[0-9]{4})*"></label>
 <button id="go">गणना करें</button></form>
-<section><div id="status" aria-live="polite">जन्म विवरण इसी कंप्यूटर पर रहेंगे।</div>
-<table><thead><tr><th>अंतर (मिनट)</th><th>वर्ष (योग वाले दिन)</th><th>दर्ज वर्ष से मिलान</th></tr></thead><tbody id="results"></tbody></table></section>
-<small>18वें से 45वें जन्मदिन के बीच प्रतिदिन जन्म के UTC अंतर पर दोपहर में जाँच होती है। पाँचों पद्धतियों का संयुक्त योग जितने अधिक दिन मिलता है, वर्ष उतना ऊपर आता है। दर्ज विवाह वर्षों का उपयोग केवल परिणाम के बाद तुलना के लिए होता है। अधिकतम तीन वर्ष चुने जाते हैं। सीमा पर बराबरी होने पर उस पूरे समूह को छोड़ते हैं।</small></main>
+<section style="overflow:auto"><label>जन्म समय में बदलाव　<select id="shift" style="font:inherit;padding:6px"><option value="0">मूल समय</option></select></label><div id="status" aria-live="polite">जन्म विवरण इसी कंप्यूटर पर रहेंगे।</div>
+<table><thead><tr><th>पद्धति</th><th>वर्ष (योग वाले दिन)</th><th>दर्ज वर्ष से मिलान</th></tr></thead><tbody id="results"></tbody></table></section>
+<small>18वें से 45वें जन्मदिन के बीच प्रतिदिन जन्म के UTC अंतर पर दोपहर में जाँच होती है। हर पंक्ति में उसकी शर्त जितने अधिक दिन पूरी होती है, वर्ष उतना ऊपर आता है। दर्ज विवाह वर्षों का उपयोग केवल परिणाम के बाद तुलना के लिए होता है। हर पंक्ति अलग प्रयोग है। अलग-अलग पंक्तियों के वर्ष जोड़कर सफलता न गिनें। प्रति पंक्ति अधिकतम तीन वर्ष चुने जाते हैं। सीमा पर बराबरी होने पर उस पूरे समूह को छोड़ते हैं।</small></main>
 <script>
 const source=/*SOURCE*/;
 const el=id=>document.getElementById(id);
 let worker;
+const labels={all:"सभी पाँच",noPhala:"फलदीपिका छोड़कर",noTransit:"द्विगोचर छोड़कर",noAV:"शुक्र अष्टकवर्ग छोड़कर",noChara:"चरदशा छोड़कर",noKP:"KP छोड़कर",fourPlus:"कम से कम चार",threePlus:"कम से कम तीन"};
+const cache=new Map();
+function reset(){cache.clear();el("shift").replaceChildren(new Option("मूल समय","0"));el("results").replaceChildren()}
+el("shift").onchange=render;
+function render(){
+ el("results").replaceChildren();
+ for(const m of cache.get(Number(el("shift").value))||[]){
+
+ const tr=document.createElement("tr");
+ const years=el("events").value.split(",").map(Number).filter(Boolean).sort((a,b)=>a-b);
+ const found=y=>m.picks.some(p=>p.year===y);
+ const match=years.length?["पहला "+(found(years[0])?"✓":"✗"),...years.slice(1).map(y=>y+" "+(found(y)?"✓":"✗"))].join(", "):"—";
+ for(const value of [labels[m.method],m.picks.map(p=>p.year+" ("+p.count+")").join(", ")||(m.active?"बराबरी के कारण चयन नहीं":"कोई संयुक्त योग नहीं"),match]){
+ const td=document.createElement("td");td.textContent=value;tr.append(td)}
+ 
+ el("results").append(tr);
+ }
+}
 function stop(message){
  worker?.terminate();worker=null;el("go").disabled=false;el("status").textContent=message;
 }
-el("form").oninput=()=>{stop("गणना के लिए बटन दबाएँ।");el("results").replaceChildren()};
+el("form").oninput=()=>{stop("गणना के लिए बटन दबाएँ।");reset()};
 el("form").onsubmit=e=>{
- e.preventDefault();el("results").replaceChildren();
+ e.preventDefault();reset();
  const url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
  worker=new Worker(url);URL.revokeObjectURL(url);el("go").disabled=true;
  el("status").textContent="गणना चल रही है…";
@@ -32,13 +50,9 @@ el("form").onsubmit=e=>{
  worker.onmessage=({data:m})=>{
  if(m.error)return stop("गणना रुकी। "+m.error);
  if(m.done)return stop("परीक्षण पूरा हुआ।");
- const tr=document.createElement("tr");
- const years=el("events").value.split(",").map(Number).filter(Boolean).sort((a,b)=>a-b);
- const found=y=>m.picks.some(p=>p.year===y);
- const match=years.length?["पहला "+(found(years[0])?"✓":"✗"),...years.slice(1).map(y=>y+" "+(found(y)?"✓":"✗"))].join(", "):"—";
- for(const value of [m.shift||"मूल समय",m.picks.map(p=>p.year+" ("+p.count+")").join(", ")||(m.active?"बराबरी के कारण चयन नहीं":"कोई संयुक्त योग नहीं"),match]){
- const td=document.createElement("td");td.textContent=value;tr.append(td)}
- el("results").append(tr);
+ cache.set(m.shift,m.comparisons);
+ if(m.shift)el("shift").append(new Option((m.shift>0?"+":"")+m.shift+" मिनट",m.shift));
+ render();
  };
  worker.postMessage({birth:[el("dob").value+"T"+el("clock").value,...["zone","lat","lon"].map(id=>Number(el(id).value))],shifts:[0,-1,1,-2,2,-5,5]});
 };
