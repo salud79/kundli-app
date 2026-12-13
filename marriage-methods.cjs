@@ -88,7 +88,7 @@ function chara(data, detail=false) {
     const length = (i < 12 ? duration(s) : 12 - duration(s)) * 365.2425;
     for (let j = 1; j <= 12 && length; j++) {
       const ad = wrap(s + direction(wrap(s + 8)) * j);
-      periods.push({end:start + length * j / 12, linked:linked(ad),ad});
+      periods.push({end:start + length * j / 12, linked:linked(ad),ad,md:s,points});
     }
     start += length;
   }
