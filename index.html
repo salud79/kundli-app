@@ -326,7 +326,19 @@ body{background:#fff2f7}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<meta name="theme-color" content="#fff1f7">
+<meta name="theme-color" content="#fff1f7"><style>
+#calculationBox{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#calculationBox .calcControls{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:12px 0}
+#calculationBox label{flex:1 1 145px;min-width:0;font-weight:600}
+#calculationBox input{width:100%;min-width:0;padding:8px;border:1px solid var(--line);border-radius:8px;display:block;color:var(--ink);font:inherit;background:white}
+#calculationBox details{margin:12px 0;border:1px solid var(--line);padding:12px;border-radius:10px}
+#calculationBox summary{cursor:pointer;font-weight:700;color:var(--rust)}
+#calculationBox .scrollx{max-height:65vh;overflow:auto}
+#calculationBox th,#calculationBox td{min-width:86px;white-space:normal;word-break:normal;overflow-wrap:normal}
+#calculationBox thead th{position:sticky;top:0;background:#71331e;color:white;z-index:1}
+#calculationBox h4{margin-top:18px}
+</style>
+
 </head>
 <body>
 <div class="wrap">
@@ -434,6 +446,7 @@ body{background:#fff2f7}
 
 </section>
 <div id="birthWorkspace" hidden><nav id="analysisGrid" class="noprint" aria-label="विश्लेषण के अनुभाग"></nav><div id="capture">
+    <section class="analysis-panel panel noprint" id="calculationBox" hidden></section>
     <div id="chartBox" class="analysis-panel" hidden></div>
     
     <section id="marriageAnalysisBox" class="analysis-panel panel" hidden></section>
@@ -1884,6 +1897,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       data.timeZone = city.tzName;
       renderTransit(data);
       renderMonthlyTransit(data);
+      $('calculationBox').replaceChildren();
       LAST = data;
       VARSH_YEAR = Math.min(lastYear(data), Math.max(data.birth.year, new Date().getFullYear()));
       renderVarsh(VARSH_YEAR);
@@ -3180,9 +3194,226 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
   });
 
+  // Calculation-only panel. Reuse the current chart, Swiss instance and natal AV.
+  function makeCalculationTables(data) {
+    const panel = $('calculationBox');
+    const chart = data.planets, natal = transitNatalRows(data), offset = data.tzOffset;
+    const stamp = t => jdStamp(t+offset/24);
+    const house = (a,b) => (b-a+12)%12+1;
+    const names = indices => indices.map(i=>chart[i].name).join(' · ') || '—';
+    const number = lord => chart.findIndex(p=>p.name===DASHA_LORDS[lord]);
+    const signLord = z => chart.findIndex(p=>p.name===RASHI_LORDS[z]);
+    const points = (i,z) => i<7 ? natal[z].b[AV_ORDER[i]] : '—';
+    const star = longitude => Math.floor(norm(longitude)/NAK);
+    const birthStar = star(data.moon.longitude);
+    const vehicles = ['मयूर','गधा','घोड़ा','हाथी','भैंसा','सियार','सिंह','कौआ','हंस'];
+    const vehicleCache = new Map();
+    function entry(t) {
+      if (!vehicleCache.has(t)) {
+        const n = star(swissBody(t,1).longitude);
+        const count = (n-birthStar+27)%27+1;
+        vehicleCache.set(t,{name:NAKSHATRAS[n],count,vehicle:vehicles[count%9]});
+      }
+      return vehicleCache.get(t);
+    }
+    function annual(t) {
+      let year = Number(stamp(t).slice(0,4));
+      let chartYear = varshAt(data,year);
+      if (chartYear && chartYear.jd>t) chartYear = varshAt(data,year-1);
+      if (!chartYear || chartYear.jd>t) throw Error('वर्षप्रवेश उपलब्ध नहीं है।');
+      return chartYear;
+    }
+    // Column order: karaka, shubha, sama, ashubha, maraka. Multiple roles can apply.
+    const roles = [
+      ['402','','1','536','23'],['6','302','5','14','42'],['5','6','31','240','41'],
+      ['24','','016','35','60'],['02','','614','35','34'],['5','','036','241','42'],
+      ['6','35','2','014','52'],['1','04','62','53','54'],['02','','14','356','36'],
+      ['5','36','0','142','10'],['5','026','3','14','43'],['21','','4','0356','36']
+    ];
+    function state(c,i) {
+      const ps=c.planets, p=ps[i], z=p.signIndex, d=p.longitude%30;
+      const nav=Math.floor(norm(p.longitude*9)/30), sunGap=Math.abs(p.longitude-ps[0].longitude);
+      const arc=Math.min(sunGap,360-sunGap), limit=[0,12,17,13,11,9,15][i];
+      const tags=new Set(), high=EXALTATION[i][0];
+      const root=[[4,0,20],[1,4,30],[0,0,12],[5,15,25],[8,0,20],[6,0,15],[10,0,20],[10,0,15]][i];
+      if(z===high || (root && root[0]===z && root[1]<=d && d<=root[2])) tags.add('दीप्त');
+      if(z===(high+6)%12) tags.add('भीत');
+      if(i<7) {
+        const ruler=signLord(z), friend=['124','03','014','05','012','36','35'][i];
+        const enemy=['56','','3','1','35','01','012'][i];
+        if(ruler===i) tags.add('स्वस्थ');
+        else if(friend.includes(String(ruler))) tags.add('मुदित');
+        if(enemy.includes(String(ruler)) || enemy.includes(String(signLord(nav)))) tags.add('दीन');
+        if(limit && arc<=limit) tags.add('विकल');
+      }
+      const sides=new Set();
+      for(const j of [0,2,6]) if(j!==i) {
+        const step=house(ps[j].signIndex,z);
+        if(step===1 || ASPECT_STEPS[j][3].includes(step)) tags.add('खल');
+        if(step===2 || step===12) sides.add(step);
+      }
+      if(sides.size===2) tags.add('पीड़ित');
+      const role=['कारक','शुभ','सम','अशुभ','मारक'].filter((_,k)=>roles[c.lagna.signIndex][k].includes(String(i)));
+      const direction=z+1===[12,1,9,5,3,11,6,2,8][i]?'आरोही':z+1===[2,3,11,7,5,1,8,4,10][i]?'अवरोही':'—';
+      return [p.name,p.rashi+' '+p.degreeText,role.join(' · ')||'—',direction,[...tags].join(' · ')||'—',
+        RASHIS[nav]+(nav===z?' · वर्गोत्तम':''),limit?arc.toFixed(3)+'° / '+limit+'° · '+(arc<=limit?'अस्त':'अनस्त'):'—'];
+    }
+    function houses(c) {
+      const karakas=[[0],[4],[2],[1,3],[4],[2,6],[5],[6],[0,4],[3,4,6],[4],[6]];
+      return Array.from({length:12},(_,k)=>{
+        const z=(c.lagna.signIndex+k)%12, i=signLord(z), lord=c.planets[i], seen=[], here=[];
+        c.planets.forEach((p,j)=>{
+          const step=house(p.signIndex,z);
+          if(step===1) here.push(j);
+          if(ASPECT_STEPS[j][3].includes(step)) seen.push(p.name+' ('+step+')');
+        });
+        const pos=house(c.lagna.signIndex,lord.signIndex);
+        const swap=lord.signIndex!==z && signLord(lord.signIndex)!==i &&
+          c.planets[signLord(lord.signIndex)].signIndex===z;
+        return [k+1,RASHIS[z],lord.name,pos,house(z,lord.signIndex),names(karakas[k]),names(here),
+          seen.join(' · ')||'—',swap?(k+1)+' ↔ '+pos:'—',natal[z].sav];
+      });
+    }
+    const fold=(label,body,open=false)=>'<details'+(open?' open':'')+'><summary>'+label+'</summary>'+body+'</details>';
+    function chartTables(c,label) {
+      return fold(label+' · '+c.lagna.rashi+' लग्न',
+        '<h4>कारक ग्रह चक्रम और दशाग्रह अवस्था</h4>'+
+        workbookTable(['ग्रह','राशि व अंश','लग्नानुसार कारकता','दशा','अवस्था','नवांश','सूर्य से दूरी / अस्त सीमा'],c.planets.map((_,i)=>state(c,i)))+
+        '<h4>भाव, भावेश और पूर्ण दृष्टि</h4>'+
+        workbookTable(['भाव','राशि','भावेश','लग्न से','अपने भाव से','भाव कारक','स्थित ग्रह','दृष्टि (क्रम)','परिवर्तन','जन्म सर्वाष्टक'],houses(c))+
+        '<p class="sub">कारक चक्रम और दशा दिशा · दशाफल दर्पण पृ. 157 और 119। भाव कारक, दृष्टि और अस्त सीमा · कुंडली दर्पण पृ. 16–22। सर्वाष्टक में लग्न शामिल है।</p>');
+    }
+    function birthTimeRows(t) {
+      return [-5,-1,0,1,5].map(minutes=>{
+        const start=data.birthJd+minutes/1440;
+        const levels=dasha(swissBody(start,1).longitude,start,t).active;
+        const tag=minutes===0?'दर्ज समय':(minutes>0?'+':'')+minutes+' मिनट';
+        return levels.length ? [tag,...levels.slice(0,4).map(x=>DASHA_LORDS[x.lord]),stamp(levels[3].start),stamp(levels[3].end)] : [tag,...Array(6).fill('—')];
+      });
+    }
+    function entryRows(levels) {
+      return levels.slice(0,3).map((x,k)=>{
+        const c=chartAtJd(x.start,data.latitude,data.longitude);
+        const planet=c.planets[number(x.lord)], moon=c.planets[1];
+        return [DASHA_LEVELS[k],c.lagna.rashi,planet.name,planet.rashi,house(c.lagna.signIndex,planet.signIndex),
+          moon.rashi,house(planet.signIndex,moon.signIndex)];
+      });
+    }
+    function snapshot(t) {
+      const levels=dasha(data.moon.longitude,data.birthJd,t).active;
+      const y=annual(t), now=chartAtJd(t,data.latitude,data.longitude);
+      const periodRows=levels.map((p,k)=>{
+        const e=k<3?entry(p.start):null;
+        return [DASHA_LEVELS[k],DASHA_LORDS[p.lord],stamp(p.start),stamp(p.end),e?.name||'—',e?.count??'—',e?.vehicle||'—'];
+      });
+      const avRows=chart.map((p,i)=>{
+        const at=c=>c.planets[i].rashi+' · '+points(i,c.planets[i].signIndex);
+        return [p.name,at(data),at(y),at(now),now.planets[i].degreeText,house(data.lagna.signIndex,now.planets[i].signIndex)];
+      });
+      return '<h4>'+levels.slice(0,4).map(p=>DASHA_LORDS[p.lord]).join(' / ')+'</h4>'+
+        '<p class="sub">जन्म नक्षत्र · '+NAKSHATRAS[birthStar]+'। वाहन के लिए जन्म से प्रवेश नक्षत्र तक दोनों सहित गिनती है। वाहन प्रथम तीन स्तरों के लिए है। गिनती को 9 से भाग देने पर शेष 0 का वाहन मयूर है।</p>'+
+        workbookTable(['स्तर','ग्रह','आरम्भ','समाप्ति','प्रवेश नक्षत्र','गिनती','वाहन'],periodRows)+
+        '<h4>जन्म भिन्नाष्टकवर्ग की शुभ रेखाएँ</h4><p class="sub">वर्षप्रवेश · '+stamp(y.jd)+'। हर स्तम्भ में उसी ग्रह की जन्म तालिका से राशि के अंक हैं। राहु और केतु के स्वतंत्र अंक नहीं हैं।</p>'+
+        workbookTable(['ग्रह','जन्म','वर्षप्रवेश','गोचर','गोचर अंश','जन्म लग्न से'],avRows)+
+        fold('दशा प्रवेश · जन्मस्थान',workbookTable(['स्तर','प्रवेश लग्न','दशानाथ','राशि','भाव','चन्द्र राशि','दशानाथ से चन्द्र'],entryRows(levels)))+
+        fold('जन्म समय में अन्तर',workbookTable(['अन्तर','महा','अन्तरदशा','प्रत्यन्तर','सूक्ष्म','सूक्ष्म आरम्भ','सूक्ष्म अन्त'],birthTimeRows(t)))+
+        chartTables(data,'जन्म गणना')+chartTables(y,'वर्षप्रवेश गणना');
+    }
+    function intervals(start,end) {
+      const rows=[];
+      // Find sign changes for the four active lords; keep one boundary for both nodes.
+      function position(i,t) {
+        const p=swissBody(t,i<7?SWISS_IDS[i]:10);
+        return {z:Math.floor(norm(p.longitude+(i===8?180:0))/30),retro:p.retro};
+      }
+      function edge(lo,hi,test) {
+        for(let n=0;n<28;n++){
+          const mid=(lo+hi)/2;
+          if(test(mid)) lo=mid; else hi=mid;
+        }
+        return hi;
+      }
+      for(let a=start;a<end;){
+        const levels=dasha(data.moon.longitude,data.birthJd,a).active.slice(0,4);
+        if(levels.length!==4 || levels[3].end<=a) throw Error('दशा की सीमा उपलब्ध नहीं है।');
+        const b=Math.min(end,levels[3].end),ids=levels.map(x=>number(x.lord)),cuts=new Set([a,b]);
+        for(const i of new Set(ids.map(i=>i===8?7:i))){
+          const at=t=>position(i,t);
+          function split(l,r,p,q){
+            if(p.z!==q.z) cuts.add(edge(l,r,t=>at(t).z===p.z));
+          }
+          let prev=at(a);
+          for(let l=a;l<b;){
+            const hi=Math.min(l+.25,b),next=at(hi);
+            if(prev.retro!==next.retro){
+              const turn=edge(l,hi,t=>at(t).retro===prev.retro),v=at(turn);
+              split(l,turn,prev,v); split(turn,hi,v,next);
+            }else split(l,hi,prev,next);
+            l=hi;prev=next;
+          }
+        }
+        const times=[...cuts].sort((x,y)=>x-y);
+        for(let j=1;j<times.length;j++){
+          const lo=times[j-1],hi=times[j];
+          rows.push([stamp(lo),stamp(hi),...ids.map(i=>{
+            const z=position(i,(lo+hi)/2).z;
+            return chart[i].name+' · '+RASHIS[z]+' '+points(i,z);
+          }),levels.slice(0,3).map(x=>entry(x.start).vehicle).join(' / ')]);
+        }
+        a=b;
+      }
+      return workbookTable(['आरम्भ','अन्त','महा','अन्तर','प्रत्यन्तर','सूक्ष्म','वाहन · प्रथम तीन स्तर'],rows);
+    }
+    const today=stamp(Math.min(data.dasha.cutoff-1/86400,Math.max(data.birthJd,Date.now()/86400000+2440587.5)));
+    panel.innerHTML='<h3>दशा और ग्रह गणना</h3><p class="sub">लाहिड़ी · माध्य राहु · जन्मस्थान · सभी समय जन्म के स्थिर UTC अन्तर '+(offset>=0?'+':'')+offset+' घंटे पर। दशा वर्ष 365.2425 दिन।</p>'+
+      '<form class="calcControls"><label>तारीख<input type="date" required value="'+today.slice(0,10)+'"></label><label>समय<input type="time" step="1" required value="'+today.slice(11)+'"></label><button class="tool">गणना करें</button></form>'+
+      '<div class="calcOutput" aria-live="polite"></div>'+
+      '<h4>अवधि की तुलना</h4><p class="sub">दोनों दिन शामिल हैं। दशा या सक्रिय ग्रह की राशि बदलने पर नई पंक्ति शुरू होती है।</p>'+
+      '<form class="calcControls"><label>पहला दिन<input type="date" required></label><label>अन्तिम दिन<input type="date" required></label><button class="tool">अवधि देखें</button><button class="tool" type="button">पूरा वर्ष</button></form><div class="calcOutput" aria-live="polite"></div>';
+    const [single,span]=panel.querySelectorAll('form'),[out,list]=panel.querySelectorAll('.calcOutput');
+    const [date,time,first,last]=panel.querySelectorAll('input');
+    const jd=ms=>2440587.5+ms/86400000-offset/24;
+    function updateMonth(){
+      list.replaceChildren();
+      if(!date.value)return;
+      first.value=date.value.slice(0,7)+'-01';
+      const next=new Date(first.valueAsNumber);
+      next.setUTCMonth(next.getUTCMonth()+1,0);
+      last.value=next.toISOString().slice(0,10);
+    }
+    function runDate(){
+      try{
+        const raw=jd(date.valueAsNumber+time.valueAsNumber);
+        const t=Math.abs(raw-data.birthJd)<1e-8?data.birthJd:raw;
+        if(!Number.isFinite(t)||t<data.birthJd||t>=data.dasha.cutoff) throw Error('जन्म से 120 दशा वर्षों के भीतर की तारीख और समय चुनें।');
+        out.innerHTML=snapshot(t);
+      }catch(e){out.textContent=e.message;}
+    }
+    single.onsubmit=e=>{e.preventDefault();runDate();};
+    single.oninput=()=>{out.replaceChildren();};
+    date.onchange=updateMonth;
+    span.oninput=()=>list.replaceChildren();
+    span.onsubmit=e=>{
+      e.preventDefault();
+      try{
+        const a=jd(first.valueAsNumber),b=jd(last.valueAsNumber+86400000);
+        if(!Number.isFinite(b-a)||b<=a||b-a>366.000001)throw Error('सही क्रम में अधिकतम 366 दिन चुनें।');
+        const lo=Math.max(a,data.birthJd),hi=Math.min(b,data.dasha.cutoff);
+        if(lo>=hi)throw Error('चुनी अवधि जन्म से 120 दशा वर्षों के बाहर है।');
+        list.innerHTML=intervals(lo,hi);
+      }catch(err){list.textContent=err.message;}
+    };
+    span.querySelector('[type=button]').onclick=()=>{
+      if(!date.value){date.reportValidity();return;}
+      const year=date.value.slice(0,4);
+      first.value=year+'-01-01';last.value=year+'-12-31';span.requestSubmit();
+    };
+    updateMonth();runDate();
+  }
+
   const tiles = [
     ['◇','कुंडली सारांश','chartBox'],['⊙','ग्रह स्थिति','birthOverview'],
-    ['◷','दशा विश्लेषण','dashaBox'],['◇','विवाह विश्लेषण','marriageAnalysisBox'],['▤','आजीविका विश्लेषण','careerAnalysisBox'],['▦','अष्टकवर्ग','avBox'],['☼','वर्षफल','varshBox'],['∑','अंक और ग्रह','numerologyBox'],['अ','अंक और नाम','nameNumberBox'],['#','मूलांक','rootNumberBox'],['◷','दैनिक गोचर','transitBox'],['▦','मासिक गोचर','monthlyTransitBox']
+    ['◷','दशा विश्लेषण','dashaBox'],['▥','दशा और ग्रह गणना','calculationBox'],['◇','विवाह विश्लेषण','marriageAnalysisBox'],['▤','आजीविका विश्लेषण','careerAnalysisBox'],['▦','अष्टकवर्ग','avBox'],['☼','वर्षफल','varshBox'],['∑','अंक और ग्रह','numerologyBox'],['अ','अंक और नाम','nameNumberBox'],['#','मूलांक','rootNumberBox'],['◷','दैनिक गोचर','transitBox'],['▦','मासिक गोचर','monthlyTransitBox']
   ];
   $('analysisGrid').innerHTML = tiles.map(([icon,label,id]) =>
     '<button type="button" class="tile" aria-pressed="false" data-section="' + id + '" aria-controls="' + id + '"><b aria-hidden="true">' + icon +
@@ -3212,6 +3443,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     toggleAnalysisMenu(false);
     selectAnalysis(id);
     if (menuWasOpen) $('analysisToggle').focus({preventScroll:true});
+    if (id === 'calculationBox' && LAST && !$('calculationBox').hasChildNodes()) makeCalculationTables(LAST);
     if (id === 'monthlyTransitBox' && !$('monthlyTransitOutput').hasChildNodes()) {
       $('monthlyTransitForm').requestSubmit();
     }
