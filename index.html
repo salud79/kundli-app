@@ -339,6 +339,14 @@ body{background:#fff2f7}
 #calculationBox h4{margin-top:18px}
 </style>
 
+<style>
+.birthDMY{display:flex;align-items:center;position:relative;min-width:0;width:100%}
+.birthDMY>input{width:100%;min-width:0;padding-right:46px;font-variant-numeric:tabular-nums}
+.birthDMY .birthCal{position:absolute;right:1px;top:1px;bottom:1px;width:42px;display:grid;place-items:center;color:var(--rust);overflow:hidden;border-radius:8px}
+.birthCal:focus-within{outline:2px solid var(--rust);outline-offset:-2px}
+.birthDMY input.birthPicker{position:absolute;inset:0;margin:0;width:100%;height:100%;min-width:0;padding:0;opacity:0;cursor:pointer}
+.birthPicker::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -397,7 +405,7 @@ body{background:#fff2f7}
     </div>
     <div class="field">
       <label for="date">जन्म तिथि</label>
-      <input id="date" type="date">
+      <div class="birthDMY"><input id="date" type="text" placeholder="DD/MM/YYYY" inputmode="numeric" maxlength="10" autocomplete="off"><span class="birthCal"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input class="birthPicker" type="date" min="1900-01-01" max="2050-12-31" aria-label="कैलेंडर से जन्म तिथि चुनें"></span></div>
     </div>
     <div class="field">
       <label for="time">जन्म समय</label>
@@ -835,7 +843,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       tzOffset: tz,
       latitude: lat,
       longitude: lon,
-      birthText: day + ' ' + MONTHS_HI[month - 1] + ' ' + year + ', ' + pad2(hour) + ':' + pad2(minute) + ' (GMT' + (tz >= 0 ? '+' : '') + tz + ')',
+      birthText: pad2(day) + '/' + pad2(month) + '/' + year + ', ' + pad2(hour) + ':' + pad2(minute) + ' (GMT' + (tz >= 0 ? '+' : '') + tz + ')',
       ayanamsa: Math.round(ayan * 10000) / 10000,
       weekday: WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()],
       lagna: chart.lagna,
@@ -1647,14 +1655,58 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     showTz();
   }
 
+  function birthDisplay(value) {
+    return String(value).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+  }
+  function birthMask(value) {
+    const text = birthDisplay(value.trim()).replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406));
+    const parts = text.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+    if (parts) return pad2(+parts[1])+'/'+pad2(+parts[2])+'/'+parts[3];
+    const digits = text.replace(/\D/g,'').slice(0,8);
+    return [digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('/');
+  }
+  function parseBirthDate(text) {
+    const match = birthDisplay(text).match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    if (!match) throw Error('जन्म तिथि DD/MM/YYYY में भरें, जैसे 05/09/1995।');
+    const [,day,month,year] = match.map(Number);
+    if (year<1900 || year>2050) throw Error('जन्म वर्ष 1900 से 2050 के बीच होना चाहिए।');
+    const check = new Date(Date.UTC(year,month-1,day));
+    if (check.getUTCFullYear()!==year || check.getUTCMonth()+1!==month || check.getUTCDate()!==day)
+      throw Error('जन्म तिथि सही नहीं है। दिन और महीना जाँचें।');
+    return {year,month,day};
+  }
+  function bindBirthCalendar(input,picker) {
+    function sync(){
+      try {
+        const d=parseBirthDate(input.value);
+        picker.value=d.year+'-'+pad2(d.month)+'-'+pad2(d.day);
+      } catch { picker.value=''; }
+    }
+    input.addEventListener('input',()=>{
+      const old=input.value, at=input.selectionStart;
+      const masked=birthMask(old);
+      if (old!==masked) {
+        const count=old.slice(0,at).replace(/[^0-9०-९]/g,'').length;
+        input.value=masked;
+        const pos=Math.min(masked.length,count+Number(count>2)+Number(count>4));
+        input.setSelectionRange(pos,pos);
+      }
+      sync();
+    });
+    input.addEventListener('change',sync);
+    picker.addEventListener('click',event=>{
+      if (typeof picker.showPicker==='function') {
+        try { picker.showPicker(); event.preventDefault(); } catch {}
+      }
+    });
+    picker.addEventListener('change',()=>{
+      input.value=birthDisplay(picker.value);
+      input.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    return sync;
+  }
   function readDate() {
-    var v = $('date').value;
-    if (!v) throw new Error('जन्म तिथि चुनें।');
-    var p = v.split('-');
-    var year = Number(p[0]), month = Number(p[1]), day = Number(p[2]);
-    if (!year || !month || !day) throw new Error('जन्म तिथि सही नहीं है।');
-    if (year < 1900 || year > 2050) throw new Error('जन्म वर्ष 1900 से 2050 के बीच होना चाहिए।');
-    return { year: year, month: month, day: day };
+    return parseBirthDate($('date').value);
   }
 
   function readTime() {
@@ -1925,6 +1977,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   place.addEventListener('input', typeCity);
   place.addEventListener('focus', function () { if (items.length) $('results').className = 'results on'; });
   place.addEventListener('blur', function () { setTimeout(function () { if (!$('results').contains(document.activeElement)) $('results').className = 'results'; }, 180); });
+  const syncBirthPicker=bindBirthCalendar($('date'),document.querySelector('#birthFormPanel .birthPicker'));
   $('date').addEventListener('change', showTz);
   $('time').addEventListener('change', showTz);
   $('birthOffsetOverride').addEventListener('input', showTz);
@@ -1956,6 +2009,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     clearTimeout(timer);
     chosen = null;
     for (const id of ['name','gender','date','time','place','birthOffsetOverride']) $(id).value = '';
+    syncBirthPicker();
     render([]);
     $('hint').textContent = 'शहर का नाम लिखें — सूची से चुनें, GMT+ स्वतः निकल आएगा।';
     setStatus('', false);
@@ -2174,12 +2228,13 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const fieldset = document.createElement('fieldset');
     fieldset.innerHTML = '<legend>' + role + '</legend>' +
       '<label class="field">नाम (वैकल्पिक)<input name="person" maxlength="80" autocomplete="off"></label>' +
-      '<label class="field">जन्म तिथि<input name="date" required type="date" min="1900-01-01" max="2050-12-31"></label>' +
+      '<div class="field"><label for="birth-'+role+'">जन्म तिथि</label><div class="birthDMY"><input id="birth-'+role+'" name="date" required type="text" placeholder="DD/MM/YYYY" inputmode="numeric" maxlength="10" autocomplete="off"><span class="birthCal"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><input class="birthPicker" type="date" min="1900-01-01" max="2050-12-31" aria-label="कैलेंडर से जन्म तिथि चुनें"></span></div></div>' +
       '<label class="field">जन्म समय<input name="time" required type="time"></label>' +
       '<label class="field">जन्म शहर<input name="city" placeholder="जैसे दिल्ली या London" autocomplete="off"></label>' +
       '<label class="field">सूची से जन्म स्थान चुनें<select name="location" required><option value="">पहले शहर लिखें</option></select></label>' +
       '<label class="field">UTC ऑफ़सेट (यदि आवश्यक हो)<input name="offset" type="number" min="-12" max="14" step="any" placeholder="जैसे 5.5"></label>';
     $('matchFields').append(fieldset);
+    bindBirthCalendar(fieldset.querySelector('[name=date]'),fieldset.querySelector('.birthPicker'));
     const input = fieldset.querySelector('[name=city]');
     const select = fieldset.querySelector('[name=location]');
     let cities = [], timer, revision = 0;
@@ -2203,7 +2258,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     });
     return () => {
       const city = cities[Number(select.value)];
-      const [year,month,day] = fieldset.querySelector('[name=date]').value.split('-').map(Number);
+      const {year,month,day} = parseBirthDate(fieldset.querySelector('[name=date]').value);
       const [hour,minute] = fieldset.querySelector('[name=time]').value.split(':').map(Number);
       const date = {year,month,day}, time = {hour,minute};
       let tzOffset;
@@ -3501,7 +3556,8 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   function openSavedChart(chart, options) {
     $('name').value = chart.name;
     $('gender').value = chart.gender;
-    $('date').value = chart.date;
+    $('date').value = birthDisplay(chart.date);
+    syncBirthPicker();
     $('time').value = chart.time;
     $('birthOffsetOverride').value = chart.override;
     chosen = chart.city;
@@ -3524,7 +3580,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
     list.add(new Option(entries.length ? 'कुंडली चुनें' : 'अभी कोई कुंडली सहेजी नहीं गई है',''));
     for (const {id,chart} of entries) {
-      list.add(new Option((chart.name || 'बिना नाम')+' · '+chart.date+' '+chart.time+' · '+chart.city.label,id));
+      list.add(new Option((chart.name || 'बिना नाम')+' · '+birthDisplay(chart.date)+' '+chart.time+' · '+chart.city.label,id));
     }
     list.disabled = !entries.length;
     $('openSavedChart').disabled = true;
@@ -3610,7 +3666,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     memberSelect.replaceChildren(new Option(
       memberCharts.length ? 'कुंडली चुनें' : 'खाते में अभी कोई कुंडली नहीं है', ''));
     for (const {id, chart} of memberCharts) {
-      memberSelect.add(new Option((chart.name || 'बिना नाम') + ' · ' + chart.date, id));
+      memberSelect.add(new Option((chart.name || 'बिना नाम') + ' · ' + birthDisplay(chart.date), id));
     }
     memberSelect.value = memberCharts.some(entry => entry.id === selectedId) ? selectedId : '';
     memberSelect.hidden = !loggedIn;
