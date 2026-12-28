@@ -3283,14 +3283,6 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         workbookTable(['भाव','राशि','भावेश','लग्न से','अपने भाव से','भाव कारक','स्थित ग्रह','दृष्टि (क्रम)','परिवर्तन','जन्म सर्वाष्टक'],houses(c))+
         '<p class="sub">कारक चक्रम और दशा दिशा · दशाफल दर्पण पृ. 157 और 119। भाव कारक, दृष्टि और अस्त सीमा · कुंडली दर्पण पृ. 16–22। सर्वाष्टक में लग्न शामिल है।</p>');
     }
-    function birthTimeRows(t) {
-      return [-5,-1,0,1,5].map(minutes=>{
-        const start=data.birthJd+minutes/1440;
-        const levels=dasha(swissBody(start,1).longitude,start,t).active;
-        const tag=minutes===0?'दर्ज समय':(minutes>0?'+':'')+minutes+' मिनट';
-        return levels.length ? [tag,...levels.slice(0,4).map(x=>DASHA_LORDS[x.lord]),stamp(levels[3].start),stamp(levels[3].end)] : [tag,...Array(6).fill('—')];
-      });
-    }
     function entryRows(levels) {
       return levels.slice(0,3).map((x,k)=>{
         const c=chartAtJd(x.start,data.latitude,data.longitude);
@@ -3316,7 +3308,6 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         '<h4>जन्म भिन्नाष्टकवर्ग की शुभ रेखाएँ</h4><p class="sub">वर्षप्रवेश · '+stamp(y.jd)+'। हर स्तम्भ में उसी ग्रह की जन्म तालिका से राशि के अंक हैं। राहु और केतु के स्वतंत्र अंक नहीं हैं।</p>'+
         workbookTable(['ग्रह','जन्म','वर्षप्रवेश','गोचर','गोचर अंश','जन्म लग्न से'],avRows)+
         fold('दशा प्रवेश · जन्मस्थान',workbookTable(['स्तर','प्रवेश लग्न','दशानाथ','राशि','भाव','चन्द्र राशि','दशानाथ से चन्द्र'],entryRows(levels)))+
-        fold('जन्म समय में अन्तर',workbookTable(['अन्तर','महा','अन्तरदशा','प्रत्यन्तर','सूक्ष्म','सूक्ष्म आरम्भ','सूक्ष्म अन्त'],birthTimeRows(t)))+
         chartTables(data,'जन्म गणना')+chartTables(y,'वर्षप्रवेश गणना');
     }
     function intervals(start,end) {
