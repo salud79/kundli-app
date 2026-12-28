@@ -710,7 +710,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     });
   }
 
-  function dasha(moonSid, birthJd, nowJd) {
+  function dasha(moonSid, birthJd, nowJd, depth = DASHA_LEVELS.length) {
     const nak = Math.floor(norm(moonSid) / NAK);
     const lord = nak % 9;
     const elapsed = (norm(moonSid) / NAK - nak) * DASHA_YEARS[lord];
@@ -726,10 +726,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const active = [];
     let choices = periods;
     if (nowJd >= birthJd && nowJd < cutoff) {
-      for (const level of DASHA_LEVELS) {
+      for (let level=0; level<depth; level++) {
         const period = choices.find(p => p.start <= nowJd && nowJd < p.end);
         active.push(period);
-        choices = dashaChildren(period);
+        if (level+1<depth) choices = dashaChildren(period);
       }
     }
     return {periods, active, cutoff, balanceText: balanceText(DASHA_YEARS[lord] - elapsed)};
@@ -3260,6 +3260,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const signLord = z => chart.findIndex(p=>p.name===RASHI_LORDS[z]);
     const points = (i,z) => i<7 ? natal[z].b[AV_ORDER[i]] : '—';
     const star = longitude => Math.floor(norm(longitude)/NAK);
+    const vehicleDepth = 3;
     const birthStar = star(data.moon.longitude);
     const vehicles = ['मयूर','गधा','घोड़ा','हाथी','भैंसा','सियार','सिंह','कौआ','हंस'];
     const vehicleCache = new Map();
@@ -3339,7 +3340,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         '<p class="sub">कारक चक्रम और दशा दिशा · दशाफल दर्पण पृ. 157 और 119। भाव कारक, दृष्टि और अस्त सीमा · कुंडली दर्पण पृ. 16–22। सर्वाष्टक में लग्न शामिल है।</p>');
     }
     function entryRows(levels) {
-      return levels.slice(0,3).map((x,k)=>{
+      return levels.map((x,k)=>{
         const c=chartAtJd(x.start,data.latitude,data.longitude);
         const planet=c.planets[number(x.lord)], moon=c.planets[1];
         return [DASHA_LEVELS[k],c.lagna.rashi,planet.name,planet.rashi,house(c.lagna.signIndex,planet.signIndex),
@@ -3347,18 +3348,18 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       });
     }
     function snapshot(t) {
-      const levels=dasha(data.moon.longitude,data.birthJd,t).active;
+      const levels=dasha(data.moon.longitude,data.birthJd,t,vehicleDepth).active;
       const y=annual(t), now=chartAtJd(t,data.latitude,data.longitude);
       const periodRows=levels.map((p,k)=>{
-        const e=k<3?entry(p.start):null;
-        return [DASHA_LEVELS[k],DASHA_LORDS[p.lord],stamp(p.start),stamp(p.end),e?.name||'—',e?.count??'—',e?.vehicle||'—'];
+        const e=entry(p.start);
+        return [DASHA_LEVELS[k],DASHA_LORDS[p.lord],stamp(p.start),stamp(p.end),e.name,e.count,e.vehicle];
       });
       const avRows=chart.map((p,i)=>{
         const at=c=>c.planets[i].rashi+' · '+points(i,c.planets[i].signIndex);
         return [p.name,at(data),at(y),at(now),now.planets[i].degreeText,house(data.lagna.signIndex,now.planets[i].signIndex)];
       });
-      return '<h4>'+levels.slice(0,4).map(p=>DASHA_LORDS[p.lord]).join(' / ')+'</h4>'+
-        '<p class="sub">जन्म नक्षत्र · '+NAKSHATRAS[birthStar]+'। वाहन के लिए जन्म से प्रवेश नक्षत्र तक दोनों सहित गिनती है। वाहन प्रथम तीन स्तरों के लिए है। गिनती को 9 से भाग देने पर शेष 0 का वाहन मयूर है।</p>'+
+      return '<h4>'+levels.map(p=>DASHA_LORDS[p.lord]).join(' / ')+'</h4>'+
+        '<p class="sub">जन्म नक्षत्र · '+NAKSHATRAS[birthStar]+'</p>'+
         workbookTable(['स्तर','ग्रह','आरम्भ','समाप्ति','प्रवेश नक्षत्र','गिनती','वाहन'],periodRows)+
         '<h4>जन्म भिन्नाष्टकवर्ग की शुभ रेखाएँ</h4><p class="sub">वर्षप्रवेश · '+stamp(y.jd)+'। हर स्तम्भ में उसी ग्रह की जन्म तालिका से राशि के अंक हैं। राहु और केतु के स्वतंत्र अंक नहीं हैं।</p>'+
         workbookTable(['ग्रह','जन्म','वर्षप्रवेश','गोचर','गोचर अंश','जन्म लग्न से'],avRows)+
@@ -3367,7 +3368,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
     function intervals(start,end) {
       const rows=[];
-      // Find sign changes for the four active lords; keep one boundary for both nodes.
+      // Find sign changes for the three active lords; keep one boundary for both nodes.
       function position(i,t) {
         const p=swissBody(t,i<7?SWISS_IDS[i]:10);
         return {z:Math.floor(norm(p.longitude+(i===8?180:0))/30),retro:p.retro};
@@ -3380,9 +3381,9 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         return hi;
       }
       for(let a=start;a<end;){
-        const levels=dasha(data.moon.longitude,data.birthJd,a).active.slice(0,4);
-        if(levels.length!==4 || levels[3].end<=a) throw Error('दशा की सीमा उपलब्ध नहीं है।');
-        const b=Math.min(end,levels[3].end),ids=levels.map(x=>number(x.lord)),cuts=new Set([a,b]);
+        const levels=dasha(data.moon.longitude,data.birthJd,a,vehicleDepth).active;
+        if(levels.length!==vehicleDepth || levels[vehicleDepth-1].end<=a) throw Error('दशा की सीमा उपलब्ध नहीं है।');
+        const b=Math.min(end,levels[vehicleDepth-1].end),ids=levels.map(x=>number(x.lord)),cuts=new Set([a,b]);
         for(const i of new Set(ids.map(i=>i===8?7:i))){
           const at=t=>position(i,t);
           function split(l,r,p,q){
@@ -3404,11 +3405,11 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
           rows.push([stamp(lo),stamp(hi),...ids.map(i=>{
             const z=position(i,(lo+hi)/2).z;
             return chart[i].name+' · '+RASHIS[z]+' '+points(i,z);
-          }),levels.slice(0,3).map(x=>entry(x.start).vehicle).join(' / ')]);
+          }),levels.map(x=>entry(x.start).vehicle).join(' / ')]);
         }
         a=b;
       }
-      return workbookTable(['आरम्भ','अन्त','महा','अन्तर','प्रत्यन्तर','सूक्ष्म','वाहन · प्रथम तीन स्तर'],rows);
+      return workbookTable(['आरम्भ','अन्त','महा','अन्तर','प्रत्यन्तर','वाहन'],rows);
     }
     const today=stamp(Math.min(data.dasha.cutoff-1/86400,Math.max(data.birthJd,Date.now()/86400000+2440587.5)));
     panel.innerHTML='<h3>दशा और ग्रह गणना</h3><p class="sub">लाहिड़ी · माध्य राहु · जन्मस्थान · सभी समय जन्म के स्थिर UTC अन्तर '+(offset>=0?'+':'')+offset+' घंटे पर। दशा वर्ष 365.2425 दिन।</p>'+
