@@ -1955,6 +1955,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       $('calculationBox').replaceChildren();
       LAST = data;
       checkHostTool();
+      const currentToolId=toolId;
+      for(const delay of [2200,7000]){
+        setTimeout(()=>{
+          if(LAST===data && currentToolId===toolId && !document.hidden && !$('hostChartAction') && window.parent!==window){
+            for(const host of ['https://www.nikhiljyoti.in','https://nikhiljyoti.in'])
+              window.parent.postMessage({type:'kundli:tool-check',id:toolId},host);
+          }
+        },delay);
+      }
       VARSH_YEAR = Math.min(lastYear(data), Math.max(data.birth.year, new Date().getFullYear()));
       renderVarsh(VARSH_YEAR);
       saveCandidate = makeSavedChart(data,city,offsetOverride);
