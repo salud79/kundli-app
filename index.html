@@ -323,7 +323,7 @@ body{background:#fff2f7}
 #chart-copy-status:empty{display:none}
 #chart-copy-preview{max-width:min(90vw,540px);border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper)}
 #chart-copy-preview img{display:block;width:min(100%,420px);max-height:55vh;object-fit:contain;margin:0 auto 10px}
-#hostChartAction{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+#hostChartAction>button{display:block;margin-left:auto}#hostChartAction{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
 #hostChartAction .chartStudyText{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0;color:#822653!important;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:8px 14px 8px 0;font:inherit;font-weight:600}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
@@ -3825,7 +3825,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   let lastHomeBirthId;
   const homeTransferId = new URLSearchParams(location.search).get('homeTransfer');
   // Optional parent tool. Only a trusted host can supply the control and its results.
-  let toolId=0,toolHost='',toolTimeout,toolExpiry;
+  let openStudyOnce=false,toolId=0,toolHost='',toolTimeout,toolExpiry;
   function clearHostTool() {
     ++toolId;
     clearTimeout(toolTimeout);
@@ -3899,6 +3899,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         toolTimeout=setTimeout(clearHostTool,18000);
       };
       box.append(button,body);$('birthWorkspace').prepend(box);
+      if(openStudyOnce){openStudyOnce=false;button.click();box.scrollIntoView({block:'start'});}
     } else if(Array.isArray(reply.items)&&!reply.rows){
       const box=$('hostChartAction');if(!box||box.children[1].hidden)return;
       showSources(box.children[1],reply);
@@ -3961,6 +3962,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     try { new Intl.DateTimeFormat('hi', {timeZone:city.tzName}); }
     catch (_) { return; }
     if (lastHomeBirthId !== message.id) {
+      openStudyOnce=chart.study===true;
       lastHomeBirthId = message.id;
       history.replaceState(null, '', '#birth');
       route();
