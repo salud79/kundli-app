@@ -3909,7 +3909,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const [button,body]=box.children;
       button.disabled=false;button.textContent='अध्ययन बन्द करें';body.replaceChildren();
       for(const text of reply.rows){
-        const row=document.createElement('p');row.textContent=text;body.append(row);
+        const split=text.indexOf('\n');
+        if(split>0){const title=document.createElement('h3');title.textContent=text.slice(0,split);body.append(title);}
+        const row=document.createElement('p');row.style.cssText='line-height:1.8;margin:6px 0 16px';row.textContent=text.slice(split+1);body.append(row);
+      }
+      if(reply.details){
+        const details=document.createElement('details'),summary=document.createElement('summary');
+        summary.textContent='गणना और लागू सूत्र देखें';summary.style.cursor='pointer';details.append(summary);
+        for(const line of reply.details){const p=document.createElement('p');p.textContent=line;details.append(p);}
+        body.append(details);
       }
       if(reply.items)showSources(body,reply);
       clearTimeout(toolExpiry);toolExpiry=setTimeout(checkHostTool,120000);
