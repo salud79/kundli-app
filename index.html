@@ -323,6 +323,8 @@ body{background:#fff2f7}
 #chart-copy-status:empty{display:none}
 #chart-copy-preview{max-width:min(90vw,540px);border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper)}
 #chart-copy-preview img{display:block;width:min(100%,420px);max-height:55vh;object-fit:contain;margin:0 auto 10px}
+#hostChartAction{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+#hostChartAction .chartStudyText{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0;color:#822653!important;text-decoration:underline;text-underline-offset:4px;cursor:pointer;padding:8px 14px 8px 0;font:inherit;font-weight:600}
 </style>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -3831,6 +3833,37 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     }
     window.parent.postMessage({type:'kundli:tool-check',id:toolId},toolHost);
   }
+  function showSources(body,reply){
+    const el=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
+    const panel=el('section','');
+    const search=(q,offset=0)=>{
+      if(panel.dataset.busy)return;
+      panel.dataset.busy='1';
+      status.textContent='खोज जारी है…';
+      window.parent.postMessage({type:'kundli:tool-search',id:++toolId,q,offset},toolHost);
+      toolTimeout=setTimeout(clearHostTool,18000);
+    };
+    const link=(text,fn)=>{const a=el('button',text);a.className='chartStudyText';a.type='button';a.onclick=fn;return a};
+    const field=el('input','');field.type='search';field.maxLength=80;field.placeholder='सूत्र क्रमांक या विषय';field.setAttribute('aria-label',field.placeholder);
+    field.value=reply.q||'';field.style.cssText='width:min(100%,290px);margin:6px 10px 6px 0';
+    field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search(field.value)}};
+    const status=el('p',reply.rows?'इस कुंडली से जुड़े संदर्भ':reply.count? (reply.offset+1)+'–'+(reply.offset+reply.items.length)+' / '+reply.count:'कोई सूत्र नहीं मिला।');
+    panel.append(el('h3','संयुक्त सूत्र संग्रह'),el('p','कुंडली दर्पण · 1,837 सूत्र   |   दशाफल दर्पण · 329 सूत्र   |   60 उदाहरण'),field,link('खोजें',()=>search(field.value)),link('सभी',()=>search('')),link('उदाहरण',()=>search('KD-EX-')),status);
+    for(const [id,state,n,content] of reply.items){
+      const d=el('details',''),head=el('summary',id+' · '+state+' · '+content.split('\n')[0].slice(0,85));
+      head.style.cssText='cursor:pointer;padding:9px 0;border-top:1px solid #eadde2';
+      const p=el('p',content);p.style.whiteSpace='pre-wrap';d.append(head,p);
+      if(id[0]!=='#')d.append(link('पूरा सूत्र',()=>search(id)),link('मूल पाठ · पंक्ति '+n,()=>search('#'+n)));
+      if(reply.count===1)d.open=true;
+      panel.append(d);
+    }
+    if(reply.prev)panel.append(link('पिछली पंक्तियाँ',()=>search(reply.prev)));
+    if(reply.next)panel.append(link('अगली पंक्तियाँ',()=>search(reply.next)));
+    if(reply.offset)panel.append(link('पिछले 10',()=>search(reply.q,reply.offset-10)));
+    if(reply.offset+10<reply.count)panel.append(link('अगले 10',()=>search(reply.q,reply.offset+10)));
+    if(body.lastElementChild?.dataset?.sources)body.lastElementChild.remove();
+    panel.dataset.sources='yes';body.append(panel);
+  }
   function receiveHostTool(event) {
     const {id,reply}=event.data;
     if(!LAST||event.origin!==toolHost||id!==toolId||!reply)return;
@@ -3838,23 +3871,29 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if(typeof reply.label==='string') {
       if($('hostChartAction'))return;
       const box=document.createElement('section');
-      box.id='hostChartAction';box.className='panel noprint';
+      box.id='hostChartAction';box.className='noprint';
       const button=document.createElement('button');
-      button.type='button';button.className='tool';button.textContent=reply.label;
+      button.type='button';button.className='chartStudyText';button.textContent=reply.label;
       const body=document.createElement('div');body.setAttribute('aria-live','polite');
       body.hidden=true;
       button.onclick=()=>{
-        if(!body.hidden){body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
+        if(!body.hidden){++toolId;clearTimeout(toolTimeout);body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
         if(!LAST)return;
         const data=LAST, d=data.dasha.active.slice(0,3).map(p=>DASHA_LORDS[p.lord]);
         body.hidden=false;
         if(d.length<3){body.textContent='वर्तमान दशा उपलब्ध नहीं है।';return;}
+        let stars;
+        try {stars=data.dasha.active.slice(0,3).map(p=>1+Math.floor(norm(swissBody(p.start,1).longitude)/NAK));}catch(_){}
         button.disabled=true;body.textContent='अध्ययन चल रहा है…';
         window.parent.postMessage({type:'kundli:tool-read',id:++toolId,
-          chart:{l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
+          chart:{stars,l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
         toolTimeout=setTimeout(clearHostTool,18000);
       };
       box.append(button,body);$('birthWorkspace').prepend(box);
+    } else if(Array.isArray(reply.items)&&!reply.rows){
+      const box=$('hostChartAction');if(!box||box.children[1].hidden)return;
+      showSources(box.children[1],reply);
+      clearTimeout(toolExpiry);toolExpiry=setTimeout(checkHostTool,120000);
     } else if(Array.isArray(reply.rows)) {
       const box=$('hostChartAction');if(!box)return;
       const [button,body]=box.children;
@@ -3862,6 +3901,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       for(const text of reply.rows){
         const row=document.createElement('p');row.textContent=text;body.append(row);
       }
+      if(reply.items)showSources(body,reply);
       clearTimeout(toolExpiry);toolExpiry=setTimeout(checkHostTool,120000);
     }
   }
