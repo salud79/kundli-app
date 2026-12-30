@@ -1790,6 +1790,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   function clearBirthResult() {
     setBirthResultView(false);
     selectAnalysis(null);
+    clearHostTool();
     LAST = null;
     AV_CURRENT = null;
     saveCandidate = null;
@@ -1951,6 +1952,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       renderMonthlyTransit(data);
       $('calculationBox').replaceChildren();
       LAST = data;
+      checkHostTool();
       VARSH_YEAR = Math.min(lastYear(data), Math.max(data.birth.year, new Date().getFullYear()));
       renderVarsh(VARSH_YEAR);
       saveCandidate = makeSavedChart(data,city,offsetOverride);
@@ -3811,6 +3813,61 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   // Receive the same birth form data from the Wix Kundli page.
   let lastHomeBirthId;
   const homeTransferId = new URLSearchParams(location.search).get('homeTransfer');
+  // Optional parent tool. Only a trusted host can supply the control and its results.
+  let toolId=0,toolHost='',toolTimeout,toolExpiry;
+  function clearHostTool() {
+    ++toolId;
+    clearTimeout(toolTimeout);
+    clearTimeout(toolExpiry);
+    document.getElementById('hostChartAction')?.remove();
+  }
+  function checkHostTool() {
+    clearHostTool();
+    if(window.parent===window||!LAST)return;
+    if(!toolHost){
+      for(const host of ['https://www.nikhiljyoti.in','https://nikhiljyoti.in'])
+        window.parent.postMessage({type:'kundli:tool-check',id:toolId},host);
+      return;
+    }
+    window.parent.postMessage({type:'kundli:tool-check',id:toolId},toolHost);
+  }
+  function receiveHostTool(event) {
+    const {id,reply}=event.data;
+    if(!LAST||event.origin!==toolHost||id!==toolId||!reply)return;
+    clearTimeout(toolTimeout);
+    if(typeof reply.label==='string') {
+      if($('hostChartAction'))return;
+      const box=document.createElement('section');
+      box.id='hostChartAction';box.className='panel noprint';
+      const button=document.createElement('button');
+      button.type='button';button.className='tool';button.textContent=reply.label;
+      const body=document.createElement('div');body.setAttribute('aria-live','polite');
+      body.hidden=true;
+      button.onclick=()=>{
+        if(!body.hidden){body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
+        if(!LAST)return;
+        const data=LAST, d=data.dasha.active.slice(0,3).map(p=>DASHA_LORDS[p.lord]);
+        body.hidden=false;
+        if(d.length<3){body.textContent='वर्तमान दशा उपलब्ध नहीं है।';return;}
+        button.disabled=true;body.textContent='अध्ययन चल रहा है…';
+        window.parent.postMessage({type:'kundli:tool-read',id:++toolId,
+          chart:{l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
+        toolTimeout=setTimeout(clearHostTool,18000);
+      };
+      box.append(button,body);$('birthWorkspace').prepend(box);
+    } else if(Array.isArray(reply.rows)) {
+      const box=$('hostChartAction');if(!box)return;
+      const [button,body]=box.children;
+      button.disabled=false;button.textContent='अध्ययन बन्द करें';body.replaceChildren();
+      for(const text of reply.rows){
+        const row=document.createElement('p');row.textContent=text;body.append(row);
+      }
+      clearTimeout(toolExpiry);toolExpiry=setTimeout(checkHostTool,120000);
+    }
+  }
+  window.addEventListener('pagehide',clearHostTool);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHostTool();else checkHostTool()});
+  $('memberChartLogout').addEventListener('click',clearHostTool);
   const allowedWixParents = new Set([
     'https://www.nikhiljyoti.in',
     'https://nikhiljyoti.in',
@@ -3820,6 +3877,14 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   window.addEventListener('message', event => {
     if (window.parent === window || event.source !== window.parent) return;
     const message = event.data;
+    if (event.origin==='https://www.nikhiljyoti.in'||event.origin==='https://nikhiljyoti.in') {
+      if (message?.type==='kundli:ready?'||message?.type==='kundli:tool-refresh') {
+        toolHost=event.origin;
+        if(LAST&&!$('hostChartAction'))checkHostTool();
+      }
+      if(message?.type==='kundli:tool-reset'){clearHostTool();return;}
+      if(message?.type==='kundli:tool-result'){toolHost=event.origin;receiveHostTool(event);return;}
+    }
     const isTransfer = ['kundli:ready?', 'kundli:home-birth'].includes(message?.type);
     if (homeTransferId && isTransfer) {
       if (message.id !== homeTransferId) return;
