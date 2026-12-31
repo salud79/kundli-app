@@ -1811,7 +1811,12 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   function clearBirthResult() {
     setBirthResultView(false);
     selectAnalysis(null);
+    const ownerLink=$('studyOwnerLink');
     clearHostTool();
+    if(ownerLink){
+      $('go').insertAdjacentElement('afterend',ownerLink);
+      toolExpiry=setTimeout(checkHostTool,120000);
+    }
     LAST = null;
     AV_CURRENT = null;
     saveCandidate = null;
@@ -2033,6 +2038,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   });
   $('editBirth').addEventListener('click', () => {
     $('birthFormPanel').hidden = false;
+    if(window.parent===window)checkHostTool();
     $('birthFormPanel').scrollIntoView({block:'start'});
     $('name').focus({preventScroll:true});
   });
@@ -3834,6 +3840,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     const session = JSON.parse(sessionStorage.getItem(memberSessionKey) || 'null');
     if (session?.token && session.expires > Date.now()) {
       memberToken = session.token;
+      if(window.parent===window)setTimeout(checkHostTool,0);
       await refreshMemberCharts();
     }
   });
@@ -3851,10 +3858,41 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     clearTimeout(toolTimeout);
     clearTimeout(toolExpiry);
     document.getElementById('hostChartAction')?.remove();
+    $('studyOwnerLink')?.remove();
+  }
+  async function requestStandalone(request,id){
+    const token=memberToken;
+    if(!token)return;
+    try{
+      const reply=await memberChartRequest('privateStudy',{request});
+      if(token!==memberToken||id!==toolId||document.hidden)return;
+      if(reply?.label&&!LAST){
+        const link=document.createElement('button');
+        link.id='studyOwnerLink';link.type='button';link.textContent='Admin';
+        link.style.cssText='grid-column:1/-1;justify-self:end;margin-left:auto;width:auto;background:transparent;color:#303030;border:none;box-shadow:none;text-decoration:underline;padding:6px 8px;cursor:pointer';
+        link.onclick=()=>{openStudyOnce=true;$('go').click()};
+        $('go').insertAdjacentElement('afterend',link);
+        toolExpiry=setTimeout(checkHostTool,120000);
+        return;
+      }
+      if(reply?.label)reply.label='Admin · ज्योतिष प्रज्ञा AI';
+      receiveHostTool({origin:toolHost,data:{id,reply}});
+    }catch(_){if(id===toolId)clearHostTool()}
+  }
+  function sendStudy({type,id,...args},host){
+    if(window.parent===window){
+      requestStandalone({action:type==='kundli:tool-read'?'read':'search',...args},id);
+      return;
+    }
+    window.parent.postMessage({type,id,...args},host);
   }
   function checkHostTool() {
     clearHostTool();
-    if(window.parent===window||!LAST)return;
+    if(window.parent===window){
+      if(memberToken&&!document.hidden)requestStandalone({action:'check'},toolId);
+      return;
+    }
+    if(!LAST)return;
     if(!toolHost){
       for(const host of ['https://www.nikhiljyoti.in','https://nikhiljyoti.in'])
         window.parent.postMessage({type:'kundli:tool-check',id:toolId},host);
@@ -3929,7 +3967,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       if(panel.dataset.busy)return;
       panel.dataset.busy='1';
       status.textContent='खोज जारी है…';
-      window.parent.postMessage({type:'kundli:tool-search',id:++toolId,q,offset},toolHost);
+      sendStudy({type:'kundli:tool-search',id:++toolId,q,offset},toolHost);
       toolTimeout=setTimeout(clearHostTool,18000);
     };
     const link=(text,fn)=>{const a=el('button',text);a.className='chartStudyText';a.type='button';a.onclick=fn;return a};
@@ -3974,7 +4012,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         let stars;
         try {stars=data.dasha.active.slice(0,3).map(p=>1+Math.floor(norm(swissBody(p.start,1).longitude)/NAK));}catch(_){}
         button.disabled=true;body.textContent='अध्ययन चल रहा है…';
-        window.parent.postMessage({type:'kundli:tool-read',id:++toolId,
+        sendStudy({type:'kundli:tool-read',id:++toolId,
           chart:{stars,l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
         toolTimeout=setTimeout(clearHostTool,18000);
       };
@@ -4006,7 +4044,13 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   }
   window.addEventListener('pagehide',clearHostTool);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHostTool();else checkHostTool()});
-  $('memberChartLogout').addEventListener('click',clearHostTool);
+  $('memberChartLogout').addEventListener('click',()=>{openStudyOnce=false;clearHostTool()});
+  if(window.parent===window){
+    $('memberChartLogin').textContent='लॉगिन करें';
+    window.addEventListener('online',checkHostTool);
+    window.addEventListener('offline',clearHostTool);
+    window.addEventListener('pageshow',e=>{if(e.persisted)checkHostTool()});
+  }
   const allowedWixParents = new Set([
     'https://www.nikhiljyoti.in',
     'https://nikhiljyoti.in',
