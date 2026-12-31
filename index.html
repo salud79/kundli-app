@@ -348,7 +348,26 @@ body{background:#fff2f7}
 .birthCal:focus-within{outline:2px solid var(--rust);outline-offset:-2px}
 .birthDMY input.birthPicker{position:absolute;inset:0;margin:0;width:100%;height:100%;min-width:0;padding:0;opacity:0;cursor:pointer}
 .birthPicker::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;cursor:pointer}
-</style>
+@media screen{
+body:has(#birth:not([hidden])){background:#fafafa;color:#202123;--paper:#fff;--ink:#202123;--muted:#575b60;--rust:#252525;--gold:#656565;--line:#dedede;font-family:system-ui,"Nirmala UI",sans-serif}
+body:has(#birth:not([hidden])) .mast,#birth :is(header,.panel,.analysis-panel,.workbook-panel,.birth-charts section,.birth-overview-main,#savedBirthPanel),#birth #hostChartAction{background:#fff!important;color:#232323!important;border-color:#ddd!important;box-shadow:none!important;border-radius:18px}
+#birth :is(h1,h2,h3,h4,label,.chartTitle,summary),body:has(#birth:not([hidden])) .mast a{color:#222!important}
+#birth :is(input,select){background:white;color:#222;border:1px solid #ccc;border-radius:12px}
+#birth :is(button.tool,#go),#birthWorkspace #analysisGrid .tile,#birth th,#birth :is(tr:nth-child(even) td){background:#f3f4f4!important;color:#242424!important;border-color:#ddd!important;box-shadow:none!important}
+#birth #go,#birthWorkspace #analysisGrid .tile[aria-pressed=true],#birth button.tool[aria-pressed=true]{background:#212121!important;color:white!important}
+#birthWorkspace #analysisGrid .tile b{background:transparent!important;color:inherit!important}
+#birth .birth-chart rect{fill:#fff;stroke:#555}#birth .birth-chart path{stroke:#555}
+#birth .studyChart{cursor:pointer}#birth #hostChartAction{padding:10px 15px;line-height:1.7}
+#birth #hostChartAction .chartStudyText{color:#303030!important}
+#birth .studyPane button{font:inherit;font-size:14px;line-height:1.4;background:#fff;color:#202123;padding:8px 12px;margin:3px;border:1px solid #ddd;border-radius:20px;width:auto;cursor:pointer}
+#birth .studyGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(45px,1fr))}
+#birth .studyGrid button{padding:8px 0}#birth .studyPane button:hover{background:#ededed}
+#birth .studyPane button[aria-pressed=true],#birth .studyAsk button{background:#222;color:white}
+#birth .studyAsk{display:flex;align-items:center;padding:6px;border:1px solid #ccc;border-radius:26px;background:#fff;box-shadow:0 2px 10px #0001;margin:14px 0 8px}
+#birth .studyAsk input{border:0;min-width:0;flex:1;padding:10px;font-size:16px}#birth .studyAsk button{width:38px;height:38px;padding:0;font-size:22px}
+.studyBubble{margin:16px 0 8px auto;width:fit-content;max-width:92%;padding:9px 16px;background:#eee;border-radius:18px;overflow-wrap:anywhere}
+#birth .studyPane small{color:#535353}
+}</style>
 </head>
 <body>
 <div class="wrap">
@@ -3827,6 +3846,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   // Optional parent tool. Only a trusted host can supply the control and its results.
   let openStudyOnce=false,toolId=0,toolHost='',toolTimeout,toolExpiry;
   function clearHostTool() {
+    releaseStudy();
     ++toolId;
     clearTimeout(toolTimeout);
     clearTimeout(toolExpiry);
@@ -3841,6 +3861,66 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       return;
     }
     window.parent.postMessage({type:'kundli:tool-check',id:toolId},toolHost);
+  }
+  let releaseStudy=()=>{};
+  function studyPanel(body,reply){
+    releaseStudy();
+    const el=(tag,t='')=>{const x=document.createElement(tag);x.textContent=t;return x};
+    const btn=(t,fn)=>{const x=el('button',t);x.type='button';x.onclick=fn;return x};
+    const panel=el('section'),history=el('div'),form=el('div'),q=el('input'),grid=el('div');
+    panel.className='studyPane';grid.className='studyGrid';form.className='studyAsk';
+    history.setAttribute('aria-live','polite');
+    const refs=ids=>{const x=el('small',ids.length?'संदर्भ · '+ids.join(', '):'');return x};
+    function write(question,parts,ids=[]){
+      const block=el('div'),bubble=el('div',question);bubble.className='studyBubble';
+      block.append(bubble,...parts.map(t=>el('p',t)),refs(ids));history.append(block);
+      if(history.children.length>5)history.firstElementChild.remove();
+      block.scrollIntoView({block:'nearest'});
+    }
+    function select(n){
+      const item=reply.houses[n-1];if(!item)return;
+      [...grid.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i+1===n)));
+      write('भाव '+n+' · '+item.topic,item.parts,item.ids);
+    }
+    reply.houses.forEach((item,i)=>{const x=btn(String(i+1),()=>select(i+1));x.title=item.topic;x.setAttribute('aria-label','भाव '+(i+1)+' '+item.topic);grid.append(x)});
+    const chart=document.querySelector('#chartBox .birth-charts .birth-chart');
+    if(chart){
+      const click=e=>{
+        const matrix=chart.getScreenCTM();if(!matrix)return;
+        const pt=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+        const index=HOUSES.findIndex(poly=>{let inside=false;
+          for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+            const [a,b]=poly[i],[c,d]=poly[j];
+            if((b>pt.y)!==(d>pt.y)&&pt.x/1.2<(c-a)*(pt.y-b)/(d-b)+a)inside=!inside;
+          }return inside});
+        if(index>=0)select(index+1);
+      };
+      chart.addEventListener('click',click);chart.classList.add('studyChart');
+      releaseStudy=()=>{chart.removeEventListener('click',click);chart.classList.remove('studyChart');releaseStudy=()=>{}};
+    }
+    function ask(){
+      const raw=q.value.trim();if(!raw)return;q.value='';
+      const t=raw.toLowerCase().replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406));
+      const num=t.match(/(?:भाव\s*|house\s*)(1[0-2]|[1-9])(?!\d)|(?:^|\s)(1[0-2]|[1-9])(?:वां|वाँ|वें|वे)?\s*भाव/);
+      if(num)return select(Number(num[1]||num[2]));
+      const index=[/लग्न भाव|प्रथम भाव|पहल[ाे] भाव/,/द्वितीय भाव|दूसर[ाे] भाव/,/तृतीय भाव|तीसर[ाे] भाव/,/चतुर्थ भाव|चौथ[ाे] भाव/,/पंचम भाव|पाँचव[ाें]+ भाव/,/षष्ठ भाव|छठ[ाे] भाव/,/सप्तम भाव|सातव[ाें]+ भाव/,/अष्टम भाव|आठव[ाें]+ भाव/,/नवम भाव|नौव[ाें]+ भाव/,/दशम भाव|दसव[ाें]+ भाव/,/एकादश भाव|ग्यारहव[ाें]+ भाव/,/द्वादश भाव|बारहव[ाें]+ भाव/].findIndex(r=>r.test(t));
+      if(index>=0)return select(index+1);
+      const keys=Object.entries({state:/राज्येश/,marriage:/शादी|विवाह|marriage/,travel:/विदेश|foreign/,study:/विद्या|पढ़ाई|शिक्षा|परीक्षा|education/,income:/कमाई|आमदनी|आय\b|आय(?:\s|$|[?।])|धन|income/,field:/क्षेत्र|आजीविका|profession/,work:/काम|नौकरी|व्यवसाय|व्यापार|करियर|कैरियर|job|business/,period:/दशा|dasha/}).filter(([,r])=>r.test(t)).map(([k])=>k);
+      if(/मृत्यु|बीमारी|रोग|निवेश|दवा|इलाज|स्वास्थ्य|आयु/.test(t))return write(raw,['इस प्रश्न का विश्वसनीय व्यक्तिगत उत्तर इस सुविधा से नहीं दिया जा सकता।']);
+      if(!keys.length)return write(raw,['इस प्रश्न का व्यक्तिगत उत्तर अभी उपलब्ध नहीं है। किसी भाव का नाम लिखें या नीचे सूत्र संग्रह में विषय खोजें।']);
+      const items=keys.map(k=>reply.answers[k]);
+      const parts=items.map(a=>a.body);
+      if(/कब|तारीख|किस वर्ष|कितन|when/.test(t))parts.unshift('इन संकेतों से निश्चित समय या मात्रा तय नहीं होती।');
+      write(raw,parts,[...new Set(items.flatMap(a=>a.ids))]);
+    }
+    q.placeholder='प्रज्ञा से पूछें…';q.maxLength=200;q.setAttribute('aria-label','प्रज्ञा से पूछें');
+    q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();ask()}};
+    const send=btn('↑',ask);send.setAttribute('aria-label','प्रश्न पूछें');form.append(q,send);
+    panel.append(el('h3','ज्योतिष प्रज्ञा'),el('p','लग्न कुंडली में कोई भाव चुनें या नीचे उसका क्रमांक दबाएँ।'),grid);
+    if(chart)panel.append(btn('लग्न कुंडली देखें',()=>chart.scrollIntoView({block:'center'})));
+    panel.append(history,form);
+    for(const prompt of ['नौकरी या व्यापार?','आय के संकेत','वर्तमान दशा'])panel.append(btn(prompt,()=>{q.value=prompt;ask()}));
+    body.append(panel);
   }
   function showSources(body,reply){
     const el=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
@@ -3858,10 +3938,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search(field.value)}};
     const status=el('p',reply.rows?'इस कुंडली से जुड़े संदर्भ':reply.count? (reply.offset+1)+'–'+(reply.offset+reply.items.length)+' / '+reply.count:'कोई सूत्र नहीं मिला।');
     panel.append(el('h3','संयुक्त सूत्र संग्रह'),el('p','कुंडली दर्पण · 1,837 सूत्र   |   दशाफल दर्पण · 329 सूत्र   |   60 उदाहरण'),field,link('खोजें',()=>search(field.value)),link('सभी',()=>search('')),link('उदाहरण',()=>search('KD-EX-')),status);
-    for(const [id,state,n,content] of reply.items){
+    for(const [id,state,n,content,note] of reply.items){
       const d=el('details',''),head=el('summary',id+' · '+state+' · '+content.split('\n')[0].slice(0,85));
       head.style.cssText='cursor:pointer;padding:9px 0;border-top:1px solid #eadde2';
-      const p=el('p',content);p.style.whiteSpace='pre-wrap';d.append(head,p);
+      const p=el('p',content);p.style.whiteSpace='pre-wrap';d.append(head);if(note)d.append(el('p',note));d.append(p);
       if(id[0]!=='#')d.append(link('पूरा सूत्र',()=>search(id)),link('मूल पाठ · पंक्ति '+n,()=>search('#'+n)));
       if(reply.count===1)d.open=true;
       panel.append(d);
@@ -3886,7 +3966,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const body=document.createElement('div');body.setAttribute('aria-live','polite');
       body.hidden=true;
       button.onclick=()=>{
-        if(!body.hidden){++toolId;clearTimeout(toolTimeout);body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
+        if(!body.hidden){releaseStudy();++toolId;clearTimeout(toolTimeout);body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
         if(!LAST)return;
         const data=LAST, d=data.dasha.active.slice(0,3).map(p=>DASHA_LORDS[p.lord]);
         body.hidden=false;
@@ -3908,6 +3988,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const box=$('hostChartAction');if(!box)return;
       const [button,body]=box.children;
       button.disabled=false;button.textContent='अध्ययन बन्द करें';body.replaceChildren();
+      if(reply.houses&&reply.answers)studyPanel(body,reply);
       for(const text of reply.rows){
         const split=text.indexOf('\n');
         if(split>0){const title=document.createElement('h3');title.textContent=text.slice(0,split);body.append(title);}
