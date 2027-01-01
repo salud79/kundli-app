@@ -3853,6 +3853,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   // Optional parent tool. Only a trusted host can supply the control and its results.
   let openStudyOnce=false,toolId=0,toolHost='',toolTimeout,toolExpiry;
   function clearHostTool() {
+    pendingSource=null;studyContext=null;
     releaseStudy();
     ++toolId;
     clearTimeout(toolTimeout);
@@ -3901,24 +3902,84 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     window.parent.postMessage({type:'kundli:tool-check',id:toolId},toolHost);
   }
   let releaseStudy=()=>{};
+  let pendingSource=null,studyContext=null;
+  function studyReference(parent,label,ids){
+    const keys=[...new Set(ids||[])].filter(x=>/^(KD|DD|JYC)-\d+$/.test(x));
+    if(!keys.length){parent.append(document.createTextNode(label));return}
+    const link=document.createElement('button');link.type='button';link.textContent=label;
+    link.style.cssText='background:none;color:#10695b;border:0;box-shadow:none;padding:2px 4px;margin:0;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal';
+    link.setAttribute('aria-label',label+' का पाठ संदर्भ देखें');link.onclick=()=>openReference(link,keys);
+    parent.append(link);
+  }
+  function openReference(anchor,ids){
+    const body=$('hostChartAction')?.children[1];if(!body||body.hidden||!body.contains(anchor))return;
+    body.querySelector('dialog')?.remove();
+    const dialog=document.createElement('dialog');body.append(dialog);dialog.className='noprint';
+    dialog.style.cssText='width:min(92vw,620px);max-height:78vh;overflow:auto;border:1px solid #ddd;border-radius:18px;padding:18px;background:white;color:#222;box-sizing:border-box';
+    const make=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;dialog.append(e);return e};
+    const close=make('button','बन्द करें');close.type='button';close.style.float='right';close.onclick=()=>dialog.close();
+    make('h3','पाठ संदर्भ');make('small','अध्ययन प्रति से पाठ • मूल पुस्तक का चित्र नहीं');
+    const tabs=make('div',''),comparison=make('div',''),title=make('h4',''),text=make('div',''),note=make('p','');
+    text.style.cssText='white-space:pre-wrap;line-height:1.85;overflow-wrap:anywhere';
+    let busy=false;
+    function read(k){
+      if(busy||!dialog.isConnected)return;
+      busy=true;title.textContent='पाठ खुल रहा है…';text.textContent='';note.textContent='';
+      const id=++toolId;
+      pendingSource={id,done:result=>{
+        busy=false;if(!dialog.isConnected)return;
+        const r=result?.items?.find(x=>x[0]===k);
+        if(!r){title.textContent='इस संदर्भ का पाठ उपलब्ध नहीं है।';return}
+        title.textContent=({KD:'कुंडली दर्पण',DD:'दशाफल दर्पण',JYC:'ज्योतिष योग चन्द्रिका'}[k.split('-')[0]]||'पाठ')+' · '+k+' · पंक्ति '+r[2];
+        text.textContent=r[3];note.textContent=r[4]||'';dialog.scrollTop=0;
+        comparison.replaceChildren();
+        const ctx=studyContext?.context;
+        if(ctx){
+          const src=r[3].replace(/बृहस्पति/g,'गुरु').replace(/चंद्र/g,'चन्द्र').replace(/लाभेश/g,'एकादशेश').replace(/भाग्येश/g,'नवमेश').replace(/धनेश/g,'द्वितीयेश').replace(/व्ययेश/g,'द्वादशेश');
+          const cards=studyContext.cards.filter(x=>x.ids.includes(k));
+          const add=(tag,t)=>{const node=document.createElement(tag);node.textContent=t;comparison.append(node)};
+          add('b',cards.length?'विश्लेषण का आधार':'कुंडली से तुलना • शर्त की पुष्टि अलग से करें');
+          add('p',ctx.base);
+          for(const item of ctx.facts.filter(x=>src.includes(x.name)))add('div',item.body);
+          for(const item of cards)add('p',item.body);
+        }
+      }};
+      clearTimeout(toolTimeout);toolTimeout=setTimeout(clearHostTool,18000);
+      sendStudy({type:'kundli:tool-search',id,q:k,offset:0},toolHost);
+    }
+    for(const k of ids){const tab=document.createElement('button');tab.type='button';tab.textContent=k;tab.className='chartStudyText';tab.onclick=()=>read(k);tabs.append(tab)}
+    dialog.onclose=()=>{dialog.remove();anchor.focus()};dialog.showModal();read(ids[0]);
+  }
+  function studyText(target,text,cards){
+    const names=(cards||[]).filter(x=>x.title&&x.ids?.length&&text.includes(x.title)).sort((a,b)=>b.title.length-a.title.length);
+    let rest=text;
+    while(rest){
+      const pair=names.map(c=>[rest.indexOf(c.title),c]).filter(x=>x[0]>=0).sort((a,b)=>a[0]-b[0])[0];
+      if(!pair){target.append(document.createTextNode(rest));break}
+      const [at,c]=pair;target.append(document.createTextNode(rest.slice(0,at)));studyReference(target,c.title,c.ids);rest=rest.slice(at+c.title.length);
+    }
+    target.style.whiteSpace='pre-line';
+  }
   function studyPanel(body,reply){
-    releaseStudy();
+    releaseStudy();studyContext=reply;
     const el=(tag,t='')=>{const x=document.createElement(tag);x.textContent=t;return x};
     const btn=(t,fn)=>{const x=el('button',t);x.type='button';x.onclick=fn;return x};
     const panel=el('section'),history=el('div'),form=el('div'),q=el('input'),grid=el('div');
     panel.className='studyPane';grid.className='studyGrid';form.className='studyAsk';
     history.setAttribute('aria-live','polite');
-    const refs=ids=>{const x=el('small',ids.length?'संदर्भ · '+ids.join(', '):'');return x};
-    function write(question,parts,ids=[]){
+    const refs=ids=>{const x=el('small');if(ids?.length)studyReference(x,'सूत्र और आधार ('+ids.length+')',ids);return x};
+    function write(question,parts,ids=[],reading=[]){
       const block=el('div'),bubble=el('div',question);bubble.className='studyBubble';
-      block.append(bubble,...parts.map(t=>el('p',t)),refs(ids));history.append(block);
+      block.append(bubble,...parts.map(t=>{const p=el('p');studyText(p,t,reply.cards);return p}),refs(ids));
+      if(reading.length){const extra=el('div');studyReference(extra,'संबंधित अध्ययन • योग की पुष्टि शेष',reading);block.append(extra)}
+      history.append(block);
       if(history.children.length>5)history.firstElementChild.remove();
       block.scrollIntoView({block:'nearest'});
     }
     function select(n){
       const item=reply.houses[n-1];if(!item)return;
       [...grid.children].forEach((x,i)=>x.setAttribute('aria-pressed',String(i+1===n)));
-      write('भाव '+n+' · '+item.topic,item.parts,item.ids);
+      write('भाव '+n+' · '+item.topic,item.parts,item.ids,item.reading);
     }
     reply.houses.forEach((item,i)=>{const x=btn(String(i+1),()=>select(i+1));x.title=item.topic;x.setAttribute('aria-label','भाव '+(i+1)+' '+item.topic);grid.append(x)});
     const chart=document.querySelector('#chartBox .birth-charts .birth-chart');
@@ -3945,8 +4006,20 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       if(index>=0)return select(index+1);
       const keys=Object.entries({state:/राज्येश/,marriage:/शादी|विवाह|marriage/,travel:/विदेश|foreign/,study:/विद्या|पढ़ाई|शिक्षा|परीक्षा|education/,income:/कमाई|आमदनी|आय\b|आय(?:\s|$|[?।])|धन|income/,field:/क्षेत्र|आजीविका|profession/,work:/काम|नौकरी|व्यवसाय|व्यापार|करियर|कैरियर|job|business/,period:/दशा|dasha/}).filter(([,r])=>r.test(t)).map(([k])=>k);
       if(/मृत्यु|बीमारी|रोग|निवेश|दवा|इलाज|स्वास्थ्य|आयु/.test(t))return write(raw,['इस प्रश्न का विश्वसनीय व्यक्तिगत उत्तर इस सुविधा से नहीं दिया जा सकता।']);
-      if(!keys.length)return write(raw,['इस प्रश्न का व्यक्तिगत उत्तर अभी उपलब्ध नहीं है। किसी भाव का नाम लिखें या नीचे सूत्र संग्रह में विषय खोजें।']);
-      const items=keys.map(k=>reply.answers[k]);
+      const yoga=(reply.cards||[]).filter(a=>a.keys).filter(a=>t.includes(a.title)||t.includes(a.title.replace(/ योग$/,'')));
+      if(yoga.length||/^(?:मेरे |मेरी कुंडली में )?(?:कौन से |कौन-कौन से )?योग[ ?।हैं]*$/.test(t)){
+        const matched=yoga.length?yoga:reply.cards?.filter(a=>a.keys&&a.title.includes('योग'))||[];
+        if(matched.length)return write(raw,matched.map(a=>a.title+'। '+a.body),[...new Set(matched.flatMap(a=>a.ids))]);
+      }
+      if(!keys.length){
+        const code=t.match(/(?:kd|dd|jyc)-\d{3,4}/i);
+        if(code)return write(raw,['इस क्रमांक का पाठ नीचे खोलें।'],[code[0].toUpperCase()]);
+        write(raw,['इस प्रश्न की शर्तें पूरी होने की पुष्टि नहीं हुई। नीचे संबंधित पाठ खोज रहा हूँ।']);
+        const query='?'+raw.slice(0,79);
+        sendStudy({type:'kundli:tool-search',id:++toolId,q:query,offset:0},toolHost);
+        clearTimeout(toolTimeout);toolTimeout=setTimeout(clearHostTool,18000);return;
+      }
+      const items=keys.map(k=>reply.answers[k]).filter(Boolean).map(a=>Array.isArray(a)?{body:a[0],ids:a[1]}:a);
       const parts=items.map(a=>a.body);
       if(/कब|तारीख|किस वर्ष|कितन|when/.test(t))parts.unshift('इन संकेतों से निश्चित समय या मात्रा तय नहीं होती।');
       write(raw,parts,[...new Set(items.flatMap(a=>a.ids))]);
@@ -3957,7 +4030,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     panel.append(el('h3','ज्योतिष प्रज्ञा'),el('p','लग्न कुंडली में कोई भाव चुनें या नीचे उसका क्रमांक दबाएँ।'),grid);
     if(chart)panel.append(btn('लग्न कुंडली देखें',()=>chart.scrollIntoView({block:'center'})));
     panel.append(history,form);
-    for(const prompt of ['नौकरी या व्यापार?','आय के संकेत','वर्तमान दशा'])panel.append(btn(prompt,()=>{q.value=prompt;ask()}));
+    for(const prompt of ['मेरे योग','नौकरी या व्यापार?','आय के संकेत','वर्तमान दशा'])panel.append(btn(prompt,()=>{q.value=prompt;ask()}));
     body.append(panel);
   }
   function showSources(body,reply){
@@ -3975,12 +4048,15 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     field.value=reply.q||'';field.style.cssText='width:min(100%,290px);margin:6px 10px 6px 0';
     field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();search(field.value)}};
     const status=el('p',reply.rows?'इस कुंडली से जुड़े संदर्भ':reply.count? (reply.offset+1)+'–'+(reply.offset+reply.items.length)+' / '+reply.count:'कोई सूत्र नहीं मिला।');
-    panel.append(el('h3','संयुक्त सूत्र संग्रह'),el('p','कुंडली दर्पण · 1,837 सूत्र   |   दशाफल दर्पण · 329 सूत्र   |   60 उदाहरण'),field,link('खोजें',()=>search(field.value)),link('सभी',()=>search('')),link('उदाहरण',()=>search('KD-EX-')),status);
+    panel.append(el('h3','संयुक्त सूत्र संग्रह'),el('p',reply.edition===2832?'तीन पुस्तकें · 2,832 प्रविष्टियाँ और 60 अलग उदाहरण':'निजी अध्ययन संग्रह'),field,link('खोजें',()=>search(field.value)),link('सभी',()=>search('')),link('उदाहरण',()=>search('KD-EX-')),status);
     for(const [id,state,n,content,note] of reply.items){
       const d=el('details',''),head=el('summary',id+' · '+state+' · '+content.split('\n')[0].slice(0,85));
       head.style.cssText='cursor:pointer;padding:9px 0;border-top:1px solid #eadde2';
       const p=el('p',content);p.style.whiteSpace='pre-wrap';d.append(head);if(note)d.append(el('p',note));d.append(p);
-      if(id[0]!=='#')d.append(link('पूरा सूत्र',()=>search(id)),link('मूल पाठ · पंक्ति '+n,()=>search('#'+n)));
+      if(id[0]!=='#'){
+        if(studyContext?.context)studyReference(d,'कुंडली से मिलाएँ',[id]);
+        d.append(link('पूरा सूत्र',()=>search(id)),link('मूल पाठ · पंक्ति '+n,()=>search('#'+n)));
+      }
       if(reply.count===1)d.open=true;
       panel.append(d);
     }
@@ -3990,9 +4066,13 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
     if(reply.offset+10<reply.count)panel.append(link('अगले 10',()=>search(reply.q,reply.offset+10)));
     if(body.lastElementChild?.dataset?.sources)body.lastElementChild.remove();
     panel.dataset.sources='yes';body.append(panel);
+    if(reply.q?.startsWith('?')){status.textContent='संबंधित पाठ • '+reply.count+' परिणाम। विषय का मिलना व्यक्तिगत फल की पुष्टि नहीं है।';panel.scrollIntoView({block:'nearest'})}
   }
   function receiveHostTool(event) {
     const {id,reply}=event.data;
+    if(pendingSource&&pendingSource.id===id&&id===toolId&&event.origin===toolHost&&LAST){
+      const done=pendingSource.done;pendingSource=null;clearTimeout(toolTimeout);done(reply);return;
+    }
     if(!LAST||event.origin!==toolHost||id!==toolId||!reply)return;
     clearTimeout(toolTimeout);
     if(typeof reply.label==='string') {
@@ -4004,7 +4084,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const body=document.createElement('div');body.setAttribute('aria-live','polite');
       body.hidden=true;
       button.onclick=()=>{
-        if(!body.hidden){releaseStudy();++toolId;clearTimeout(toolTimeout);body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
+        if(!body.hidden){studyContext=null;pendingSource=null;releaseStudy();++toolId;clearTimeout(toolTimeout);body.replaceChildren();body.hidden=true;button.textContent=reply.label;return;}
         if(!LAST)return;
         const data=LAST, d=data.dasha.active.slice(0,3).map(p=>DASHA_LORDS[p.lord]);
         body.hidden=false;
@@ -4027,10 +4107,10 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const [button,body]=box.children;
       button.disabled=false;button.textContent='अध्ययन बन्द करें';body.replaceChildren();
       if(reply.houses&&reply.answers)studyPanel(body,reply);
-      for(const text of reply.rows){
+      for(const [idx,text] of reply.rows.entries()){
         const split=text.indexOf('\n');
-        if(split>0){const title=document.createElement('h3');title.textContent=text.slice(0,split);body.append(title);}
-        const row=document.createElement('p');row.style.cssText='line-height:1.8;margin:6px 0 16px';row.textContent=text.slice(split+1);body.append(row);
+        if(split>0){const title=document.createElement('h3');studyReference(title,text.slice(0,split),reply.cards?.[idx]?.ids);body.append(title);}
+        const row=document.createElement('p');row.style.cssText='line-height:1.8;margin:6px 0 16px';studyText(row,text.slice(split+1),reply.cards);body.append(row);
       }
       if(reply.details){
         const details=document.createElement('details'),summary=document.createElement('summary');
