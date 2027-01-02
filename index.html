@@ -3904,7 +3904,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   let releaseStudy=()=>{};
   let pendingSource=null,studyContext=null;
   function studyReference(parent,label,ids){
-    const keys=[...new Set(ids||[])].filter(x=>/^(KD|DD|JYC|BJ)-\d+$/.test(x));
+    const keys=[...new Set(ids||[])].filter(x=>/^(KD|DD|JYC|BJ|AV)-\d+$/.test(x));
     if(!keys.length){parent.append(document.createTextNode(label));return}
     const link=document.createElement('button');link.type='button';link.textContent=label;
     link.style.cssText='background:none;color:#10695b;border:0;box-shadow:none;padding:2px 4px;margin:0;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal';
@@ -3932,6 +3932,13 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         if(!r){title.textContent='इस संदर्भ का पाठ उपलब्ध नहीं है।';return}
         title.textContent=({BJ:'भारतीय ज्योतिष',KD:'कुंडली दर्पण',DD:'दशाफल दर्पण',JYC:'ज्योतिष योग चन्द्रिका'}[k.split('-')[0]]||'पाठ')+' · '+k+(k.startsWith('BJ-')?' · पृष्ठ ':' · पंक्ति ')+r[2];
         text.textContent=r[3];note.textContent=r[4]||'';dialog.scrollTop=0;
+        if(k.startsWith('AV-')){
+          title.textContent='काल ज्ञानः अष्टक वर्ग-4 · '+k;
+          const link=document.createElement('a');
+          link.href='https://www.nikhiljyoti.in/post/kal-gyan-ashtak-varg-4';
+          link.target='_blank';link.rel='noopener noreferrer';link.textContent='मूल लेख पढ़ें';
+          note.append(' ',link);
+        }
         comparison.replaceChildren();
         const ctx=studyContext?.context;
         if(ctx){
@@ -4006,13 +4013,27 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       if(index>=0)return select(index+1);
       const keys=Object.entries({state:/राज्येश/,marriage:/शादी|विवाह|marriage/,travel:/विदेश|foreign/,study:/विद्या|पढ़ाई|शिक्षा|परीक्षा|education/,income:/कमाई|आमदनी|आय\b|आय(?:\s|$|[?।])|धन|income/,field:/क्षेत्र|आजीविका|profession/,work:/काम|नौकरी|व्यवसाय|व्यापार|करियर|कैरियर|job|business/,period:/दशा|dasha/}).filter(([,r])=>r.test(t)).map(([k])=>k);
       if(/मृत्यु|बीमारी|रोग|निवेश|दवा|इलाज|स्वास्थ्य|आयु/.test(t))return write(raw,['इस प्रश्न का विश्वसनीय व्यक्तिगत उत्तर इस सुविधा से नहीं दिया जा सकता।']);
+      if(/अष्टक|रेखा|बिंदु|बिन्दु|ग्रहबल|ग्रह बल|ashtak|bav/.test(t)&&reply.strengthData?.every(x=>x.avReading)&&!/सर्वाष्टक|ग्रहबल|ग्रह बल/.test(t)){
+        const query=t.replace(/चंद्रमा|चन्द्रमा|चंद्र/g,'चन्द्र').replace(/बृहस्पति/g,'गुरु');
+        const selected=reply.strengthData.filter(x=>query.includes(x.planet));
+        if(!selected.length&&/राहु|केतु/.test(query))return write(raw,['राहु और केतु के पृथक भिन्नाष्टकवर्ग नहीं बनाए जाते।']);
+        const count=query.match(/(शून्य|एक|दो|तीन|चार|पाँच|पांच|छह|छः|सात|आठ|[0-8])\s*(?:शुभ\s*)?(?:रेखा|बिंदु|बिन्दु)/);
+        if(selected.length===1&&count){
+          const n=Number.isNaN(Number(count[1]))?['शून्य','एक','दो','तीन','चार','पाँच','छह','सात','आठ'].indexOf(count[1].replace('पांच','पाँच').replace('छः','छह')):Number(count[1]);
+          const x=selected[0];
+          if(n!==x.bav)return write(raw,[x.planet+' के जन्मकालीन बिंदु '+x.bav+' हैं। '+n+' बिंदुओं का अलग फल नीचे दिए गए संदर्भ में पढ़ें।'],[x.avReading.id.slice(0,-1)+n]);
+        }
+        const readings=selected.length?selected:reply.strengthData;
+        const parts=readings.map(x=>x.planet+' के अपने भिन्नाष्टकवर्ग में '+x.bav+(x.bav===1?' शुभ रेखा है। ':' शुभ रेखाएँ हैं। ')+x.avReading.body);
+        return write(raw,parts,readings.map(x=>x.avReading.id));
+      }
       const yoga=(reply.cards||[]).filter(a=>a.keys).filter(a=>t.includes(a.title)||t.includes(a.title.replace(/ योग$/,'')));
       if(yoga.length||/^(?:मेरे |मेरी कुंडली में )?(?:कौन से |कौन-कौन से )?योग[ ?।हैं]*$/.test(t)){
         const matched=yoga.length?yoga:reply.cards?.filter(a=>a.keys&&a.title.includes('योग'))||[];
         if(matched.length)return write(raw,matched.map(a=>a.title+'। '+a.body),[...new Set(matched.flatMap(a=>a.ids))]);
       }
       if(!keys.length){
-        const code=t.match(/(?:kd|dd|jyc)-\d{3,4}/i);
+        const code=t.match(/(?:kd|dd|jyc|bj|av)-\d{3,4}/i);
         if(code)return write(raw,['इस क्रमांक का पाठ नीचे खोलें।'],[code[0].toUpperCase()]);
         write(raw,['इस प्रश्न की शर्तें पूरी होने की पुष्टि नहीं हुई। नीचे संबंधित पाठ खोज रहा हूँ।']);
         const query='?'+raw.slice(0,79);
