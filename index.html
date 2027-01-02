@@ -3904,7 +3904,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
   let releaseStudy=()=>{};
   let pendingSource=null,studyContext=null;
   function studyReference(parent,label,ids){
-    const keys=[...new Set(ids||[])].filter(x=>/^(KD|DD|JYC)-\d+$/.test(x));
+    const keys=[...new Set(ids||[])].filter(x=>/^(KD|DD|JYC|BJ)-\d+$/.test(x));
     if(!keys.length){parent.append(document.createTextNode(label));return}
     const link=document.createElement('button');link.type='button';link.textContent=label;
     link.style.cssText='background:none;color:#10695b;border:0;box-shadow:none;padding:2px 4px;margin:0;font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:normal';
@@ -3930,7 +3930,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         busy=false;if(!dialog.isConnected)return;
         const r=result?.items?.find(x=>x[0]===k);
         if(!r){title.textContent='इस संदर्भ का पाठ उपलब्ध नहीं है।';return}
-        title.textContent=({KD:'कुंडली दर्पण',DD:'दशाफल दर्पण',JYC:'ज्योतिष योग चन्द्रिका'}[k.split('-')[0]]||'पाठ')+' · '+k+' · पंक्ति '+r[2];
+        title.textContent=({BJ:'भारतीय ज्योतिष',KD:'कुंडली दर्पण',DD:'दशाफल दर्पण',JYC:'ज्योतिष योग चन्द्रिका'}[k.split('-')[0]]||'पाठ')+' · '+k+(k.startsWith('BJ-')?' · पृष्ठ ':' · पंक्ति ')+r[2];
         text.textContent=r[3];note.textContent=r[4]||'';dialog.scrollTop=0;
         comparison.replaceChildren();
         const ctx=studyContext?.context;
@@ -4093,7 +4093,7 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
         try {stars=data.dasha.active.slice(0,3).map(p=>1+Math.floor(norm(swissBody(p.start,1).longitude)/NAK));}catch(_){}
         button.disabled=true;body.textContent='अध्ययन चल रहा है…';
         sendStudy({type:'kundli:tool-read',id:++toolId,
-          chart:{stars,l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
+          chart:{stars,ascLon:data.lagna.longitude,av:avCompute(data).planets.map(x=>[x.name,x.own,x.sav]),l:data.lagna.signIndex,p:data.planets.map(p=>[p.name,p.longitude,p.retro]),d}},toolHost);
         toolTimeout=setTimeout(clearHostTool,18000);
       };
       box.append(button,body);$('birthWorkspace').prepend(box);
