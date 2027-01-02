@@ -4008,8 +4008,14 @@ globalThis.loadKundliSwiss = function loadSwissOnDemand() {
       const raw=q.value.trim();if(!raw)return;q.value='';
       const t=raw.toLowerCase().replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406));
       const num=t.match(/(?:भाव\s*|house\s*)(1[0-2]|[1-9])(?!\d)|(?:^|\s)(1[0-2]|[1-9])(?:वां|वाँ|वें|वे)?\s*भाव/);
-      if(num)return select(Number(num[1]||num[2]));
+
       const index=[/लग्न भाव|प्रथम भाव|पहल[ाे] भाव/,/द्वितीय भाव|दूसर[ाे] भाव/,/तृतीय भाव|तीसर[ाे] भाव/,/चतुर्थ भाव|चौथ[ाे] भाव/,/पंचम भाव|पाँचव[ाें]+ भाव/,/षष्ठ भाव|छठ[ाे] भाव/,/सप्तम भाव|सातव[ाें]+ भाव/,/अष्टम भाव|आठव[ाें]+ भाव/,/नवम भाव|नौव[ाें]+ भाव/,/दशम भाव|दसव[ाें]+ भाव/,/एकादश भाव|ग्यारहव[ाें]+ भाव/,/द्वादश भाव|बारहव[ाें]+ भाव/].findIndex(r=>r.test(t));
+      if(reply.houseScores&&/सर्वाष्टक|सर्व अष्टक|sarvashtak|\bsav\b/.test(t)&&!/मृत्यु|बीमारी|रोग|निवेश|दवा|इलाज|स्वास्थ्य|आयु/.test(t)){
+        const wanted=num?Number(num[1]||num[2]):index+1;
+        const scores=reply.houseScores.filter(s=>!wanted||s.h===wanted);
+        return write(raw,scores.map(s=>s.body),scores.map(s=>s.id));
+      }
+      if(num)return select(Number(num[1]||num[2]));
       if(index>=0)return select(index+1);
       const keys=Object.entries({state:/राज्येश/,marriage:/शादी|विवाह|marriage/,travel:/विदेश|foreign/,study:/विद्या|पढ़ाई|शिक्षा|परीक्षा|education/,income:/कमाई|आमदनी|आय\b|आय(?:\s|$|[?।])|धन|income/,field:/क्षेत्र|आजीविका|profession/,work:/काम|नौकरी|व्यवसाय|व्यापार|करियर|कैरियर|job|business/,period:/दशा|dasha/}).filter(([,r])=>r.test(t)).map(([k])=>k);
       if(/मृत्यु|बीमारी|रोग|निवेश|दवा|इलाज|स्वास्थ्य|आयु/.test(t))return write(raw,['इस प्रश्न का विश्वसनीय व्यक्तिगत उत्तर इस सुविधा से नहीं दिया जा सकता।']);
